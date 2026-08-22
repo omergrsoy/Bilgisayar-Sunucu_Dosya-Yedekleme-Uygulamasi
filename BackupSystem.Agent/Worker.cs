@@ -66,8 +66,18 @@ namespace BackupSystem.Agent
                     DateTime? referenceDate = null;
                     string? excludedExtensions = "";
                     string? excludedFolders = "";
-                    int chunkSizeBytes = 10 * 1024 * 1024; // Default: 10 MB
-                    long maxUploadSpeedBps = 5 * 1024 * 1024; // Default: 5 MB
+                    int chunkCount = 100;
+                    int bandwidthLimit = 0;
+                    string bandwidthUnit = "mbps";  
+
+                    if (root.TryGetProperty("chunkCount", out var chunkProp))
+                        chunkCount = chunkProp.GetInt32();
+
+                    if (root.TryGetProperty("bandwidthLimit", out var limitProp))
+                        bandwidthLimit = limitProp.GetInt32();
+
+                    if (root.TryGetProperty("bandwidthUnit", out var unitProp) && unitProp.ValueKind != JsonValueKind.Null)
+                        bandwidthUnit = unitProp.GetString();
 
                     if (root.TryGetProperty("forceBackup", out var forceProp)) 
                         forceBackup = forceProp.GetBoolean();
@@ -84,17 +94,11 @@ namespace BackupSystem.Agent
                     if (root.TryGetProperty("excludedFolders", out var folderProp) && folderProp.ValueKind != System.Text.Json.JsonValueKind.Null)
                         excludedFolders = folderProp.GetString();
 
-                    if (root.TryGetProperty("chunkSizeBytes", out var chunkProp))
-                        chunkSizeBytes = chunkProp.GetInt32();
-
-                    if (root.TryGetProperty("maxUploadSpeedBps", out var speedProp))
-                        maxUploadSpeedBps = speedProp.GetInt64();
-
                     if (forceBackup)
                     {
                         _logger.LogWarning($"⚠️ SUNUCUDAN [{backupType}] YEDEKLEME EMRİ ALINDI!");
                         // Metoda excludedExtensions'ı da parametre olarak gönderiyoruz
-                        await TakeBackupAndUploadAsync(serverUrl, machineId, backupType, referenceDate, excludedExtensions, excludedFolders, chunkSizeBytes, maxUploadSpeedBps, stoppingToken);
+                        await TakeBackupAndUploadAsync(serverUrl, machineId, backupType, referenceDate, excludedExtensions, excludedFolders, chunkCount, bandwidthLimit, bandwidthUnit, stoppingToken);
                     }
                 }
                 else
@@ -108,7 +112,7 @@ namespace BackupSystem.Agent
             }
         }
 
-        private async Task TakeBackupAndUploadAsync(string serverUrl, int machineId, string backupType, DateTime? referenceDate, string excludedExtensions, string excludedFolders, int chunkSizeBytes, long maxUploadSpeedBps, CancellationToken stoppingToken)
+        private async Task TakeBackupAndUploadAsync(string serverUrl, int machineId, string backupType, DateTime? referenceDate, string excludedExtensions, string excludedFolders, int chunkCount, int bandwidthLimit, string bandwidthUnit, CancellationToken stoppingToken)
         {
             var targetDir = _configuration["AgentSettings:TargetDirectory"];
             if (!Directory.Exists(targetDir)) return;
@@ -118,36 +122,34 @@ namespace BackupSystem.Agent
                 ? new List<string>()
                 : excludedExtensions.Split(',').Select(e => e.Trim().ToLower()).ToList();
 
-            var folderList = string.IsNullOrEmpty(excludedFolders) 
-                ? new List<string>() 
+            var folderList = string.IsNullOrEmpty(excludedFolders)
+                ? new List<string>()
                 : excludedFolders.Split(',').Select(f => f.Trim().ToLower()).ToList();
 
             var allFiles = Directory.GetFiles(targetDir, "*.*", SearchOption.AllDirectories);
 
-            // MİMARİ DOKUNUŞ: Hem Tarihe Göre Hem Uzantıya Göre Çift Filtreleme
             var filesToBackup = allFiles.Where(filePath =>
             {
                 var fileInfo = new FileInfo(filePath);
 
-                // KONTROL 1: Gizli veya Sistem Dosyası mı? (Thumbs.db, desktop.ini vb. atla)
+                // Gizli veya Sistem Dosyası mı?
                 if (fileInfo.Attributes.HasFlag(FileAttributes.Hidden) || fileInfo.Attributes.HasFlag(FileAttributes.System))
                     return false;
 
-                // KONTROL 2: Yasaklı Klasör İçinde mi? (Örn: \node_modules\ içindeyse atla)
-                // Windows (\) ve Linux (/) yollarını desteklemesi için iki türlü bakıyoruz
+                // Yasaklı Klasör İçinde mi?
                 bool isInExcludedFolder = folderList.Any(folder => filePath.ToLower().Contains($"\\{folder}\\") || filePath.ToLower().Contains($"/{folder}/"));
                 if (isInExcludedFolder)
                     return false;
 
-                // KONTROL 3: Yasaklı Uzantı mı? (Örn: .tmp ise atla)
+                // Yasaklı Uzantı mı?
                 if (extList.Contains(fileInfo.Extension.ToLower()))
                     return false;
 
-                // KONTROL 4: Artımlı/Fark Yedek Tarih Kontrolü
+                // Artımlı/Fark Yedek Tarih Kontrolü
                 if (referenceDate != null && fileInfo.LastWriteTime <= referenceDate)
                     return false;
 
-                // Tüm filtreleri başarıyla geçerse yedeğe dahil et!
+                // Tüm filtreleri başarıyla geçerse yedeğe dahil et.
                 return true;
             }).ToList();
 
@@ -173,20 +175,35 @@ namespace BackupSystem.Agent
                     }
                 }
 
-                // MİMARİ DOKUNUŞ: Zip dosyasını şifrele!
+                // Zip dosyasını şifrele. (.enc)
                 _logger.LogInformation("🔒 Dosya AES-256 ile şifreleniyor...");
                 await EncryptFileAsync(tempZipPath, tempEncPath);
 
-                // --- YENİ PARÇALI YÜKLEME BÖLÜMÜ BAŞLANGICI ---
-                _logger.LogInformation("Sıkıştırma ve Şifreleme tamamlandı. Parçalı (Chunked) yükleme başlatılıyor...");
+                // Parçalı Yükleme
+                _logger.LogInformation("Sıkıştırma ve Şifreleme tamamlandı. Ağ yapılandırması hesaplanıyor...");
 
                 var fileInfo = new FileInfo(tempEncPath);
                 long fileSize = fileInfo.Length;
-                int chunkSize = chunkSizeBytes; // 10 MB (Her bir parçanın boyutu)
-                long maxUploadSpeed = maxUploadSpeedBps; // Her bir parça 5 MB / sn yüklenecek!
+
+                int chunkSize = (int)Math.Ceiling((double)fileSize / chunkCount);
+                if (chunkSize <= 0) chunkSize = 1024 * 1024; // min 1MB
+
                 int totalChunks = (int)Math.Ceiling((double)fileSize / chunkSize);
 
-                // Sunucuda dosyaların birbirine karışmaması için sabit bir dosya adı oluşturuyoruz
+                long maxUploadSpeedBps = 0; // Sınırsız
+                if (bandwidthLimit > 0)
+                {
+                    long multiplier = 1;
+                    switch (bandwidthUnit.ToLower())
+                    {
+                        case "kbps": multiplier = 1024 / 8; break; // Kilobit -> Bayt
+                        case "mbps": multiplier = (1024 * 1024) / 8; break; // Megabit -> Bayt
+                        case "gbps": multiplier = (1024 * 1024 * 1024) / 8; break; // Gigabit -> Bayt
+                    }
+                    maxUploadSpeedBps = bandwidthLimit * multiplier;
+                    _logger.LogInformation($"Sınırlandırılmış Ağ Hızı: {bandwidthLimit} {bandwidthUnit} ({maxUploadSpeedBps} Bayt/saniye)");
+                }
+
                 string uniqueFileName = $"backup_{machineId}_{backupType}_{DateTime.Now:yyyyMMdd_HHmm}.enc";
 
                 using (var fileStream = new FileStream(tempEncPath, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -194,7 +211,7 @@ namespace BackupSystem.Agent
                 {
                     for (int i = 0; i < totalChunks; i++)
                     {
-                        // 10 MB'lık geçici bir bellek (buffer) oluştur
+                        // Geçici bellek
                         byte[] buffer = new byte[chunkSize];
                         int bytesRead = await throttledStream.ReadAsync(buffer, 0, chunkSize, stoppingToken);
 
@@ -207,30 +224,29 @@ namespace BackupSystem.Agent
                         form.Add(new StringContent(i.ToString()), "chunkIndex"); // Kaçıncı parça?
                         form.Add(new StringContent(totalChunks.ToString()), "totalChunks"); // Toplam parça sayısı
 
-                        // Okunan byte'ları forma dosya parçası (chunk) olarak ekliyoruz
+                        // Okunan byte'lar forma dosya parçası olarak gidiyor.
                         var chunkContent = new ByteArrayContent(buffer, 0, bytesRead);
                         form.Add(chunkContent, "chunk", uniqueFileName);
 
-                        // Yeni yazdığımız "upload-chunk" API'sine atıyoruz
                         var uploadUrl = $"{serverUrl}/api/agent/upload-chunk";
                         var response = await _httpClient.PostAsync(uploadUrl, form, stoppingToken);
 
                         if (response.IsSuccessStatusCode)
                         {
-                            // Gönderim yüzdesini konsola yazdır
+                            // Gönderim yüzdesi
                             int percentage = ((i + 1) * 100) / totalChunks;
                             _logger.LogInformation($"⏳ Yükleniyor... %{percentage} ({i + 1}/{totalChunks} Parça)");
                         }
                         else
                         {
                             _logger.LogError($"❌ Hata: Yükleme {i + 1}. parçada kesildi!");
-                            break; // Hata alırsak döngüyü ve yüklemeyi durdur
+                            break;
                         }
                     }
                 }
 
                 _logger.LogInformation($"✅ [{backupType}] yedeği sunucuya BAŞARIYLA gönderildi!");
-                // --- PARÇALI YÜKLEME BÖLÜMÜ BİTİŞİ ---
+
             }
             catch (Exception ex)
             {
@@ -243,11 +259,9 @@ namespace BackupSystem.Agent
             }
         }
 
-        // DOSYA ŞİFRELEME (AES-256) METODU
         private async Task EncryptFileAsync(string inputFile, string outputFile)
         {
-            // Güvenlik için 32 karakterlik (256-bit) bir Anahtar (Key) ve 16 karakterlik bir Vektör (IV) belirliyoruz
-            // Gerçek projelerde bu şifreler appsettings.json'dan gizlice çekilir
+
             byte[] key = System.Text.Encoding.UTF8.GetBytes("YedeklemeSistemiStajProjesi12345"); // 32 byte
             byte[] iv = System.Text.Encoding.UTF8.GetBytes("1234567890123456"); // 16 byte
 
@@ -258,7 +272,6 @@ namespace BackupSystem.Agent
             using var inputFileStream = new FileStream(inputFile, FileMode.Open, FileAccess.Read);
             using var outputFileStream = new FileStream(outputFile, FileMode.Create, FileAccess.Write);
 
-            // Verileri yazarken anında şifreleyen özel bir akış (CryptoStream) kullanıyoruz
             using var cryptoStream = new System.Security.Cryptography.CryptoStream(outputFileStream, aes.CreateEncryptor(), System.Security.Cryptography.CryptoStreamMode.Write);
 
             await inputFileStream.CopyToAsync(cryptoStream);

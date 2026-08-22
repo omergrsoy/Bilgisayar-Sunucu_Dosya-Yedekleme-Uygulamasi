@@ -1,61 +1,149 @@
-﻿@model BackupSystem.Server.Models.SystemSetting
+﻿@model BackupSystem.Server.ViewModels.SettingsViewModel
 @{
     ViewData["Title"] = "Ayarlar";
 }
 
 <div class="machine-container">
     <div class="machine-header">
-        <h2>Sistem Ayarları</h2>
+        <h2>Gelişmiş Ayarlar</h2>
     </div>
 
     @if (TempData["Message"] != null)
     {
-        <div class="alert alert-success" style="color:#0f5132; margin-bottom:15px; padding: 10px; border-radius: 5px; background: #d1e7dd;">@TempData["Message"]</div>
+        <div class="alert alert-success" style="color:#0f5132; margin-bottom:15px; padding: 10px; border-radius: 5px; background: #d1e7dd; font-weight:bold;">@TempData["Message"]</div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger" style="color:#842029; margin-bottom:15px; padding: 10px; border-radius: 5px; background: #f8d7da; font-weight:bold;">@TempData["Error"]</div>
     }
 
     <div class="dashboard-container">
 
-        <div class="dashboard-card card-green" style="flex: 2;">
-            <h3 class="dashboard-card-title">Agent Performans Ayarları</h3>
-            <p style="color: var(--text-color); margin: 15px 0 25px 0;">Bu ayarlar, sisteme bağlı tüm ajanların ağ trafiğini ve dosya parçalama mantığını merkezi olarak yönetir.</p>
-
-            <form asp-action="SaveAgentSettings" method="post">
-                <div class="form-group">
-                    <label class="form-label">Parça Boyutu - MB</label>
-                    <input type="number" name="chunkSizeMB" value="@Model.ChunkSizeMB" class="form-input" min="1" max="100" required />
-                    <small style="color: #6c757d;">Dosyalar sunucuya kaç MB'lık paketler halinde bölünüp gönderilsin?</small>
-                </div>
-
-                <div class="form-group" style="margin-top: 15px;">
-                    <label class="form-label">Bant Genişliği Sınırlandırma (Bandwidth)</label>
-                    <select name="maxUploadSpeedMB" class="form-input" required>
-                        <option value="0" selected="@(Model.MaxUploadSpeedMB == 0 ? "selected" : null)">Sınırsız</option>
-                        <option value="1" selected="@(Model.MaxUploadSpeedMB == 1 ? "selected" : null)">1 MB/s</option>
-                        <option value="5" selected="@(Model.MaxUploadSpeedMB == 5 ? "selected" : null)">5 MB/s</option>
-                        <option value="10" selected="@(Model.MaxUploadSpeedMB == 10 ? "selected" : null)">10 MB/s</option>
-                        <option value="50" selected="@(Model.MaxUploadSpeedMB == 50 ? "selected" : null)">50 MB/s</option>
-                        <option value="50" selected="@(Model.MaxUploadSpeedMB == 100 ? "selected" : null)">100 MB/s</option>
-                    </select>
-                    <small style="color: #6c757d;">Ajanların ağı sömürmemesi için saniyede maksimum gönderim hızını seçin.</small>
-                </div>
-
-                <button type="submit" class="btn-custom btn-success-custom" style="margin-top: 20px;">Ayararı Tüm Ajanlara Uygula</button>
-            </form>
-        </div>
-
+        <!-- SOL SÜTUN: KULLANICI AYARLARI -->
         <div style="flex: 1; display: flex; flex-direction: column; gap: 20px;">
+
             <div class="dashboard-card card-purple">
-                <h3 class="dashboard-card-title">🛡️ Güvenlik</h3>
-                <p style="color: var(--text-color); margin: 15px 0;">Yönetici hesabınız için Authenticator</p>
-                <a asp-controller="Auth" asp-action="Setup2FA" class="btn-custom btn-primary-custom" style="width: 100%;">2FA Kurulumu</a>
+                <h3 class="dashboard-card-title">👤 Kullanıcı Profili</h3>
+                <form asp-action="UpdateProfile" method="post" style="margin-top:15px;">
+                    <div class="form-group">
+                        <label class="form-label">Kullanıcı Adı</label>
+                        <input type="text" name="newUsername" value="@Model.CurrentUsername" class="form-input" required />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">E-Posta Adresi</label>
+                        <input type="email" name="newEmail" value="@Model.CurrentEmail" class="form-input" required />
+                    </div>
+                    <button type="submit" class="btn-custom btn-primary-custom" style="width: 100%;">Profili Güncelle</button>
+                </form>
             </div>
 
-            <div class="dashboard-card card-blue">
-                <h3 class="dashboard-card-title">☁️ FTP Sunucusu</h3>
-                <p style="color: var(--text-color); margin: 15px 0;">Uzak sunucu ayarları appsettings üzerinden okunmaktadır.</p>
-                <button class="btn-custom btn-secondary-custom" style="width: 100%;" disabled>Aktif Edildi</button>
+            <!-- YENİ: ŞİFRE DEĞİŞTİRME KARTI -->
+            <div class="dashboard-card card-purple">
+                <h3 class="dashboard-card-title">🔑 Şifre Değiştir</h3>
+                <form asp-action="UpdatePassword" method="post" style="margin-top:15px;">
+                    <div class="form-group">
+                        <label class="form-label">Mevcut Şifre</label>
+                        <input type="password" name="currentPassword" class="form-input" required />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Yeni Şifre</label>
+                        <input type="password" name="newPassword" class="form-input" required />
+                    </div>
+                    <button type="submit" class="btn-custom btn-warning-custom" style="width: 100%;">Şifreyi Güncelle</button>
+                </form>
+            </div>
+
+            <!-- 2FA KARTI -->
+            <div class="dashboard-card card-purple">
+                <h3 class="dashboard-card-title">🛡️ İki Adımlı Doğrulama (2FA)</h3>
+                <p style="color: var(--text-color); margin: 15px 0;">Hesabınızın güvenliği için Google Authenticator.</p>
+                @if (Model.Is2FAEnabled)
+                {
+                    <button class="btn-custom btn-success-custom" style="width: 100%; cursor: not-allowed;" disabled>✅ 2FA Koruması Aktif</button>
+                }
+                else
+                {
+                    <a asp-controller="Auth" asp-action="Setup2FA" class="btn-custom btn-primary-custom" style="width: 100%;">2FA Kurulumunu Başlat</a>
+                }
             </div>
         </div>
 
+        <!-- SAĞ SÜTUN: SİSTEM, AĞ VE FTP AYARLARI -->
+        <div style="flex: 2; display: flex; flex-direction: column; gap: 20px;">
+
+            <!-- AĞ VE PERFORMANS KARTI (ARTIK HERKES GÖREBİLİR VE DÜZENLEYEBİLİR) -->
+            <div class="dashboard-card card-green">
+                <h3 class="dashboard-card-title">📡 Sistem ve Performans (Throttle Settings)</h3>
+
+                <form asp-action="SaveSystemSettings" method="post" style="margin-top:15px;">
+                    <div style="display:flex; gap:15px; margin-bottom: 15px;">
+                        <div class="form-group" style="flex:1; text-align:center;">
+                            <label class="form-label">Bakım Modu</label>
+                            <input type="checkbox" asp-for="SystemSettings.IsMaintenanceMode" style="width: 25px; height:25px; margin-top:5px;" />
+                        </div>
+                    </div>
+
+                    <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 20px 0;" />
+
+                    <div class="form-group">
+                        <label class="form-label">Gönderim Parçası (Chunk Count)</label>
+                        <input type="number" asp-for="SystemSettings.ChunkCount" class="form-input" min="1" required />
+                        <small style="color: #6c757d;">Dosyalar hedef sunucuya kaç parçaya bölünerek gönderilsin?</small>
+                    </div>
+
+                    <!-- KARANLIK TEMAYA UYUMLU SELECT KUTUSU -->
+                    <div class="form-group" style="margin-top: 15px;">
+                        <label class="form-label">Maksimum Ağ Hızı Sınırı (Max Upload Speed)</label>
+                        <div style="display: flex; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 1px; overflow: hidden;">
+                            <input type="number" asp-for="SystemSettings.BandwidthLimit" class="form-input" style="flex: 1; border: none; border-radius: 0; text-align: right; background: transparent; font-weight:bold; font-size:1.1rem; color: var(--text-color);" min="0" required />
+
+                            <!-- Select Kutusuna Dark Mode Stili Verildi -->
+                            <select asp-for="SystemSettings.BandwidthUnit" class="form-input" style="width: 120px; border: none; border-left: 1px solid var(--border-color); border-radius: 0; background-color: var(--card-bg); color: var(--text-color); cursor: pointer; font-weight:bold;">
+                                <option value="kbps" style="background-color: #212529; color: #fff;">kbps</option>
+                                <option value="mbps" style="background-color: #212529; color: #fff;">mbps</option>
+                                <option value="gbps" style="background-color: #212529; color: #fff;">gbps</option>
+                            </select>
+                        </div>
+                        <small style="color: #6c757d;">0 bırakırsanız sistem hız sınırı uygulamaz (Sınırsız).</small>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 15px;">
+                        <label class="form-label">Depolama Sınırı (Kullanılabilir Toplam: @Model.TotalStorageGB GB)</label>
+                        <div style="display: flex; gap: 10px; align-items:center;">
+                            <input type="number" asp-for="SystemSettings.StorageLimitGB" class="form-input" style="flex:1;" />
+                            <span style="font-weight:bold;">GB</span>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn-custom btn-success-custom" style="width: 100%; margin-top: 20px;">Sistem Ayarlarını Kaydet (Update Settings)</button>
+                </form>
+            </div>
+
+            <!-- FTP AYARLARI (SADECE ADMİN GÖREBİLİR VE DÜZENLEYEBİLİR) -->
+            @if (User.IsInRole("Admin"))
+            {
+                <div class="dashboard-card card-blue">
+                    <h3 class="dashboard-card-title">☁️ FTP Sunucu Yapılandırması</h3>
+                    <p style="color: var(--text-color); margin: 10px 0;">Bu bilgiler doğrudan uygulamanın <code>appsettings.json</code> dosyasına yazılacaktır.</p>
+                    <form asp-action="SaveFtpSettings" method="post">
+                        <div class="form-group">
+                            <label class="form-label">Sunucu Adresi</label>
+                            <input type="text" name="FtpServer" value="@Model.FtpServer" class="form-input" placeholder="ftp://ornek.com" />
+                        </div>
+                        <div style="display:flex; gap:15px;">
+                            <div class="form-group" style="flex:1;">
+                                <label class="form-label">Kullanıcı Adı</label>
+                                <input type="text" name="FtpUsername" value="@Model.FtpUsername" class="form-input" />
+                            </div>
+                            <div class="form-group" style="flex:1;">
+                                <label class="form-label">Şifre</label>
+                                <input type="password" name="FtpPassword" value="@Model.FtpPassword" class="form-input" />
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-custom btn-primary-custom" style="width: 100%; margin-top: 10px;">FTP Verilerini Kaydet</button>
+                    </form>
+                </div>
+            }
+        </div>
     </div>
 </div>

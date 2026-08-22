@@ -74,8 +74,9 @@ namespace BackupSystem.Server.Controllers
             }
 
             var settings = _context.SystemSettings.FirstOrDefault();
-            int currentChunkMB = settings != null ? settings.ChunkSizeMB : 10;
-            int currentSpeedMB = settings != null ? settings.MaxUploadSpeedMB : 5;
+            int chunkCount = settings != null ? settings.ChunkCount : 100;
+            int bandwidthLimit = settings != null ? settings.BandwidthLimit : 0;
+            string bandwidthUnit = settings != null ? settings.BandwidthUnit : "mbps";
 
             _context.SaveChanges();
             return Ok(new
@@ -86,8 +87,9 @@ namespace BackupSystem.Server.Controllers
                 referenceDate = referenceDate,
                 excludedExtensions = machine.ExcludedExtensions,
                 excludedFolders = machine.ExcludedFolders,
-                chunkSizeBytes = currentChunkMB * 1024 * 1024,
-                maxUploadSpeedBps = currentSpeedMB * 1024 * 1024
+                chunkCount = chunkCount,
+                bandwidthLimit = bandwidthLimit,
+                bandwidthUnit = bandwidthUnit
             });
         }
 

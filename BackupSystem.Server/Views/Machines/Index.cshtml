@@ -1,76 +1,290 @@
 ﻿@model IEnumerable<BackupSystem.Server.Models.Machine>
-
 @{
     ViewData["Title"] = "Makineler";
 }
 
 <div class="machine-container">
     <div class="machine-header">
-        <h2>Kayıtlı Makineler</h2>
-        @if (TempData["Message"] != null)
-        {
-            <div class="alert alert-success" style="background-color:#d1e7dd; color:#0f5132; padding:10px; border-radius:5px; margin-bottom:15px;">
-                @TempData["Message"]
-            </div>
-        }
+        <h2>💻 Makineler</h2>
         <a asp-action="Create" class="btn-custom btn-primary-custom">Yeni Makine Ekle</a>
     </div>
 
+    <!-- FİLTRELEME ÇUBUĞU -->
+    <div style="background: var(--card-bg); padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--border-color);">
+        <form asp-action="Index" method="get" style="display: flex; gap: 15px; align-items: flex-end;">
+            <div style="flex: 2;">
+                <label class="form-label" style="font-size: 0.85rem;">Makine Adı</label>
+                <input type="text" name="searchName" value="@ViewBag.SearchName" class="form-input" />
+            </div>
+            <div style="flex: 1;">
+                <label class="form-label" style="font-size: 0.85rem;">İşletim Sistemi</label>
+                <select name="osFilter" class="form-input">
+                    <option value="">Tümü</option>
+                    <option value="Windows" selected="@(ViewBag.OsFilter == "Windows" ? "selected" : null)">Windows</option>
+                    <option value="Linux" selected="@(ViewBag.OsFilter == "Linux" ? "selected" : null)">Linux</option>
+                    <option value="Ubuntu" selected="@(ViewBag.OsFilter == "Ubuntu" ? "selected" : null)">Ubuntu</option>
+                    <option value="Kali Linux" selected="@(ViewBag.OsFilter == "Linux" ? "selected" : null)">Kali Linux</option>
+                    <option value="Pardus" selected="@(ViewBag.OsFilter == "Linux" ? "selected" : null)">Pardus</option>
+                    <option value="macOS" selected="@(ViewBag.OsFilter == "macOS" ? "selected" : null)">macOS</option>
+                    <option value="iOS" selected="@(ViewBag.OsFilter == "iOS" ? "selected" : null)">iOS</option>
+                    <option value="Android" selected="@(ViewBag.OsFilter == "Android" ? "selected" : null)">Android</option>
+                </select>
+            </div>
+            <div style="flex: 1;">
+                <label class="form-label" style="font-size: 0.85rem;">Durum</label>
+                <select name="statusFilter" class="form-input">
+                    <option value="">Tümü</option>
+                    <option value="online" selected="@(ViewBag.StatusFilter == "online" ? "selected" : null)">Çevrimiçi</option>
+                    <option value="offline" selected="@(ViewBag.StatusFilter == "offline" ? "selected" : null)">Çevrimdışı</option>
+                </select>
+            </div>
+            <button type="submit" class="btn-custom btn-secondary-custom">Filtrele</button>
+        </form>
+    </div>
+
+    <!-- SADECE ANA TABLO -->
     <table class="machine-table">
         <thead>
             <tr>
                 <th>Makine Adı</th>
-                <th>IP Adresi</th>
                 <th>İşletim Sistemi</th>
-                <th>Hedef Dizin</th>
                 <th>Durum</th>
-                <th>İşlemler</th>
+                <th>Depolama Alanı</th>
+                <th style="width: 220px;">İşlemler</th>
             </tr>
         </thead>
         <tbody>
-
             @foreach (var item in Model)
             {
-                <tr>
-                    <td>@item.Name</td>
-                    <td>@item.IpAddress</td>
-                    <td>@item.OSType</td>
-                    <td>@item.TargetDirectory</td>
-                    <td>
-                        @if (item.IsActive)
-                        {
+                // Çevrimiçi/Çevrimdışı Hesaplaması
+                var timeSpan = DateTime.Now - item.LastHeartbeat;
+                int hours = (int)timeSpan.TotalHours;
+                int minutes = timeSpan.Minutes;
+                bool isOnline = item.IsActive && timeSpan.TotalMinutes <= 5;
+                double storagePercent = item.TotalStorageGB > 0 ? (item.UsedStorageGB / item.TotalStorageGB) * 100 : 0;
 
-                            if ((DateTime.Now - item.LastHeartbeat).TotalMinutes > 5)
-                            {
-                                <span class="badge-custom badge-warning">Çevrimdışı</span>
-                            }
-                            else
-                            {
-                                <span class="badge-custom badge-active">Çevrimiçi</span>
-                            }
+                <tr>
+                    <td style="font-weight: bold;">@item.Name</td>
+                    <td>@item.OSType</td>
+                    <td>
+                        @if (isOnline)
+                        {
+                            <span class="badge-custom badge-active">Çevrimiçi (@hours saat @minutes dk)</span>
                         }
                         else
                         {
-                            <span class="badge-custom badge-passive">Pasif</span>
+
+                            <span class="badge-custom badge-passive">Çevrimdışı (@hours saat @minutes dk)</span>
                         }
                     </td>
                     <td>
-                        <div class="dropdown" style="display:inline-block; margin-right:4px;">
-                            <button class="btn-custom btn-sm-custom btn-success-custom dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                Yedekle
-                            </button>
-                            <ul class="dropdown-menu">
-                                <li><a class="dropdown-item" asp-action="RequestBackup" asp-route-id="@item.Id" asp-route-type="Tam">Tam Yedek (Full)</a></li>
-                                <li><a class="dropdown-item" asp-action="RequestBackup" asp-route-id="@item.Id" asp-route-type="Artımlı">Artımlı (Incremental)</a></li>
-                                <li><a class="dropdown-item" asp-action="RequestBackup" asp-route-id="@item.Id" asp-route-type="Fark">Fark (Differential)</a></li>
-                            </ul>
+                        <div style="font-size: 0.85rem; font-weight:bold;">@item.UsedStorageGB GB / @item.TotalStorageGB GB</div>
+                        <div style="width: 100%; background: rgba(255,255,255,0.2); height: 8px; border-radius: 4px; overflow: hidden; margin-top: 4px; border: 1px solid var(--border-color);">
+                            <div style="width: @storagePercent%; background-color: @(storagePercent > 80 ? "#dc3545" : "#0d6efd"); height: 100%;"></div>
                         </div>
+                    </td>
+                    <td>
+                        <div style="display: flex; gap: 5px;">
+                            <button onclick="openModal('modal-detay-@item.Id')" class="btn-custom btn-sm-custom btn-secondary-custom">Detay</button>
+                            <button onclick="openModal('modal-yedekle-@item.Id')" class="btn-custom btn-sm-custom btn-success-custom">Yedekle</button>
 
-                        <a asp-action="Edit" asp-route-id="@item.Id" class="btn-custom btn-sm-custom btn-warning-custom">Düzenle</a>
-                        <a asp-action="Delete" asp-route-id="@item.Id" class="btn-custom btn-sm-custom btn-danger-custom" onclick="return confirm('Bu makineyi silmek istediğinize emin misiniz?');">Sil</a>
+                            <form asp-action="Delete" asp-route-id="@item.Id" method="post" style="display:inline;">
+                                <button type="submit" class="btn-custom btn-sm-custom btn-danger-custom" onclick="return confirm('Bu makineyi silmek istediğinize emin misiniz?');">Sil</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             }
         </tbody>
     </table>
 </div>
+   
+
+<!-- STİL VE SCRİPT (MODAL KONTROLÜ İÇİN) -->
+<style>
+    .custom-modal {
+        display: none;
+        position: fixed;
+        z-index: 999;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.6);
+        backdrop-filter: blur(4px);
+    }
+
+    .modal-content {
+        background: var(--card-bg);
+        margin: 5% auto;
+        padding: 25px;
+        border: 1px solid var(--border-color);
+        width: 65%;
+        border-radius: 8px;
+        color: var(--text-color);
+        max-height: 85vh;
+        overflow-y: auto;
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 15px;
+        margin-bottom: 15px;
+    }
+
+    .close-btn {
+        color: #aaa;
+        font-size: 28px;
+        font-weight: bold;
+        background: none;
+        border: none;
+        cursor: pointer;
+    }
+
+    .modal-tabs {
+        display: flex;
+        border-bottom: 2px solid var(--border-color);
+        margin-bottom: 15px;
+    }
+
+    .tab-btn {
+        background: none;
+        border: none;
+        padding: 10px 20px;
+        cursor: pointer;
+        color: #6c757d;
+        font-weight: bold;
+    }
+
+        .tab-btn.active {
+            color: #0d6efd;
+            border-bottom: 3px solid #0d6efd;
+            margin-bottom: -2px;
+        }
+
+    .tab-pane {
+        padding: 10px 0;
+    }
+</style>
+
+<script>
+    function openModal(id) { document.getElementById(id).style.display = "block"; }
+    function closeModal(id) { document.getElementById(id).style.display = "none"; }
+    window.onclick = function(e) { if (e.target.classList.contains("custom-modal")) e.target.style.display = "none"; }
+
+    function switchTab(evt, tabId) {
+        var modalContent = evt.currentTarget.closest('.modal-content');
+        Array.from(modalContent.getElementsByClassName("tab-pane")).forEach(t => t.style.display = "none");
+        Array.from(modalContent.getElementsByClassName("tab-btn")).forEach(b => b.classList.remove("active"));
+
+        document.getElementById(tabId).style.display = "block";
+        evt.currentTarget.classList.add("active");
+    }
+</script>
+
+    <!-- ========================================== -->
+<!-- DUPLICATI TARZI KLASÖR SEÇİCİ MODALI -->
+<!-- ========================================== -->
+@foreach (var item in Model)
+{   
+    <partial name="_BackupModal" model="item" />
+    <partial name="_DetailModal" model="item" />
+}
+<div id="folder-picker-modal" class="custom-modal" style="z-index: 1050;">
+    <div class="modal-content" style="width: 500px;">
+        <div class="modal-header" style="margin-bottom: 5px;">
+            <h3 style="margin: 0; font-size: 1.2rem;">📂 Klasör Seçici</h3>
+            <button type="button" class="close-btn" onclick="closeFolderPicker()">&times;</button>
+        </div>
+        
+        <!-- Bulunulan Yolun Göstergesi -->
+        <div style="background: var(--bg-color); padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; margin-bottom: 10px; font-weight: bold; color: #0d6efd;" id="current-path-text">
+            Bilgisayarım
+        </div>
+        
+        <!-- Klasörlerin Listeleneceği Alan -->
+        <div style="background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 4px; height: 300px; overflow-y: auto; padding: 5px;" id="folder-list">
+            <!-- AJAX ile dolacak -->
+        </div>
+        
+        <div style="display: flex; justify-content: space-between; margin-top: 15px;">
+            <button type="button" class="btn-custom btn-secondary-custom" onclick="goUpDirectory()">⬆️ Üst Klasöre Çık</button>
+            <button type="button" class="btn-custom btn-primary-custom" onclick="confirmFolderSelection()">✅ Bu Klasörü Seç</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentTargetInputId = '';
+    let currentBrowsePath = '';
+
+    function openFolderPicker(inputId) {
+        currentTargetInputId = inputId;
+        currentBrowsePath = ''; // Boş bırakınca C:\, D:\ sürücülerini getirir
+        document.getElementById('folder-picker-modal').style.display = 'block';
+        loadDirectories('');
+    }
+
+    function closeFolderPicker() {
+        document.getElementById('folder-picker-modal').style.display = 'none';
+    }
+
+    function loadDirectories(path) {
+        fetch(`/Machines/GetLocalDirectories?path=${encodeURIComponent(path)}`)
+            .then(response => {
+                if (!response.ok) throw new Error('Erişim engellendi.');
+                return response.json();
+            })
+            .then(data => {
+                currentBrowsePath = path;
+                document.getElementById('current-path-text').innerText = path === '' ? '🖥️ Bilgisayarım (Sürücüler)' : path;
+                
+                let list = document.getElementById('folder-list');
+                list.innerHTML = '';
+                
+                // Gelen klasörleri (veya sürücüleri) ekrana çiz
+                data.forEach(item => {
+                    let nextPath = path === '' ? item : (path.endsWith('\\') ? path + item : path + '\\' + item);
+                    
+                    let div = document.createElement('div');
+                    div.style = "padding: 8px 10px; cursor: pointer; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; color: var(--text-color); transition: 0.2s;";
+                    div.onmouseover = function() { this.style.backgroundColor = 'rgba(13, 110, 253, 0.1)'; };
+                    div.onmouseout = function() { this.style.backgroundColor = 'transparent'; };
+                    
+                    // Sürücü ise ayrı ikon, klasör ise ayrı ikon
+                    let icon = path === '' ? '💾' : '📁';
+                    div.innerHTML = `<span>${icon}</span> <span>${item}</span>`;
+                    
+                    // Tıklanınca içine gir
+                    div.onclick = () => loadDirectories(nextPath);
+                    list.appendChild(div);
+                });
+            })
+            .catch(err => {
+                alert('⚠️ Bu klasöre erişim izni yok veya sistem klasörü.');
+            });
+    }
+
+    function goUpDirectory() {
+        if (!currentBrowsePath) return; // Zaten en üstteyiz
+        
+        let lastSlash = currentBrowsePath.lastIndexOf('\\');
+        if (lastSlash > 0) {
+            let parent = currentBrowsePath.substring(0, lastSlash);
+            if(parent.length === 2 && parent.endsWith(':')) parent += '\\'; // C: -> C:\ düzeltmesi
+            loadDirectories(parent);
+        } else {
+            loadDirectories(''); // Sürücülere dön
+        }
+    }
+
+    function confirmFolderSelection() {
+        if (currentBrowsePath && currentTargetInputId) {
+            document.getElementById(currentTargetInputId).value = currentBrowsePath;
+        }
+        closeFolderPicker();
+    }
+</script>

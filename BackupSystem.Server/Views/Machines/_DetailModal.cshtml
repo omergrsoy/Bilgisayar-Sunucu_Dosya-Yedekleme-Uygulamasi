@@ -1,0 +1,147 @@
+﻿@model BackupSystem.Server.Models.Machine
+
+<!-- 2. DETAY MODALI (SEKMELİ YAPI) -->
+<div id="modal-detay-@Model.Id" class="custom-modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>🖥️ @Model.Name - Detaylar</h3>
+            <button class="close-btn" onclick="closeModal('modal-detay-@Model.Id')">&times;</button>
+        </div>
+
+        <div class="modal-tabs">
+            <button class="tab-btn active" onclick="switchTab(event, 'tab-gecmis-@Model.Id')">📦 Geçmiş Yedekler</button>
+            <button class="tab-btn" onclick="switchTab(event, 'tab-yeni-@Model.Id')">➕ Yeni Yedek Planı</button>
+            <button class="tab-btn" onclick="switchTab(event, 'tab-ayarlar-@Model.Id')">⚙️ Makine Ayarları</button>
+        </div>
+
+        <!-- GEÇMİŞ YEDEKLER SEKME İÇERİĞİ -->
+        <div id="tab-gecmis-@Model.Id" class="tab-pane" style="display: block;">
+            <table class="machine-table">
+                <thead>
+                    <tr>
+                        <th>Tarih</th>
+                        <th>Tip</th>
+                        <th>Boyut</th>
+                        <th style="width: 130px; text-align: center;">İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Backups != null && Model.Backups.Any())
+                    {
+                        foreach (var backup in Model.Backups.OrderByDescending(b => b.BackupDate).Take(10))
+                        {
+                            <tr>
+                                <td>@backup.BackupDate.ToString("g")</td>
+                                <td><span class="badge-custom badge-active">@backup.BackupType</span></td>
+                                <td style="font-weight: bold;">@backup.FileSize MB</td>
+                                <td style="text-align: center;">
+                                    <!-- DOĞRUDAN YEDEĞİN YANINDAKİ GERİ YÜKLE BUTONU -->
+                                    <form asp-controller="Restore" asp-action="StartRestore" method="post" style="display:inline;">
+                                        <input type="hidden" name="backupId" value="@backup.Id" />
+                                        <button type="submit" class="btn-custom btn-sm-custom btn-warning-custom" onclick="return confirm('Bu yedeği makineye geri yüklemek istediğinize emin misiniz?');">🔄 Geri Yükle</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="4" style="text-align:center;">Kayıtlı yedek yok.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <!-- YENİ YEDEK PLANI SEKME İÇERİĞİ -->
+        <div id="tab-yeni-@Model.Id" class="tab-pane" style="display: none;">
+            <form asp-action="Edit" method="post">
+                <!-- Modelin patlamaması için diğer ayarları gizlice gönderiyoruz -->
+                <input type="hidden" name="Id" value="@Model.Id" />
+                <input type="hidden" name="UserId" value="@Model.UserId" />
+                <input type="hidden" name="Name" value="@Model.Name" />
+                <input type="hidden" name="IpAddress" value="@Model.IpAddress" />
+                <input type="hidden" name="OSType" value="@Model.OSType" />
+                <input type="hidden" name="TargetDirectory" value="@Model.TargetDirectory" />
+                <input type="hidden" name="ExcludedExtensions" value="@Model.ExcludedExtensions" />
+                <input type="hidden" name="ExcludedFolders" value="@Model.ExcludedFolders" />
+                <input type="hidden" name="IsActive" value="@(Model.IsActive ? "true" : "false")" />
+
+                <div class="form-group" style="margin-top: 15px;">
+                    <label class="form-label">Zamanlanmış Günlük Yedek Saati</label>
+                    <div style="display: flex; gap: 10px; align-items: flex-start;">
+                        <input type="time" name="DailyBackupTime" value="@Model.DailyBackupTime" class="form-input" style="max-width: 200px;" />
+                        <button type="submit" class="btn-custom btn-primary-custom">Planı Kaydet</button>
+                    </div>
+                    <small style="color: #6c757d; display: block; margin-top: 8px;">Seçtiğiniz saat geldiğinde makine otomatik olarak yedeklemeye başlayacaktır.</small>
+                </div>
+            </form>
+        </div>
+
+        <!-- MAKİNE AYARLARI SEKME İÇERİĞİ -->
+        <div id="tab-ayarlar-@Model.Id" class="tab-pane" style="display: none;">
+            <form asp-action="Edit" method="post">
+                <input type="hidden" name="Id" value="@Model.Id" />
+                <input type="hidden" name="UserId" value="@Model.UserId" />
+                <!-- Plan silinmesin diye zaman ayarını gizli tutuyoruz -->
+                <input type="hidden" name="DailyBackupTime" value="@Model.DailyBackupTime" />
+
+                <div style="display: flex; gap: 15px;">
+                    <div class="form-group" style="flex: 1;">
+                        <label class="form-label">Makine Adı</label>
+                        <input type="text" name="Name" value="@Model.Name" class="form-input" required />
+                    </div>
+                    <div class="form-group" style="flex: 1;">
+                        <label class="form-label">IP Adresi</label>
+                        <input type="text" name="IpAddress" value="@Model.IpAddress" class="form-input" required />
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 15px;">
+                    <div class="form-group" style="flex: 1;">
+                        <label class="form-label">İşletim Sistemi</label>
+                        <select name="OSType" class="form-input" required>
+                            <option value="Windows" selected="@(ViewBag.OSType == "Windows" ? "selected" : null)">Windows</option>
+                            <option value="Linux" selected="@(ViewBag.OSType == "Linux" ? "selected" : null)">Linux</option>
+                            <option value="Ubuntu" selected="@(ViewBag.OSType == "Ubuntu" ? "selected" : null)">Ubuntu</option>
+                            <option value="Kali Linux" selected="@(ViewBag.OSType == "Linux" ? "selected" : null)">Kali Linux</option>
+                            <option value="Pardus" selected="@(ViewBag.OSType == "Linux" ? "selected" : null)">Pardus</option>
+                            <option value="macOS" selected="@(ViewBag.OSType == "macOS" ? "selected" : null)">macOS</option>
+                            <option value="iOS" selected="@(ViewBag.OSType == "iOS" ? "selected" : null)">iOS</option>
+                            <option value="Android" selected="@(ViewBag.OSType == "Android" ? "selected" : null)">Android</option>
+                        </select>
+                    </div>
+                    <!-- HEDEF DİZİN VE GÖZAT BUTONU (GÜNCELLENDİ) -->
+                    <div class="form-group" style="flex: 1;">
+                        <label class="form-label">Yedeklenecek Hedef Dizin (Tam Yol)</label>
+                        <div style="display: flex; gap: 5px;">
+                            <!-- "id" eklendi -->
+                            <input type="text" id="target-dir-@Model.Id" name="TargetDirectory" value="@Model.TargetDirectory" class="form-input" style="flex: 1;" placeholder="Örn: C:\Projeler" required />
+                            <!-- onclick fonksiyonu eklendi -->
+                            <button type="button" class="btn-custom btn-secondary-custom" onclick="openFolderPicker('target-dir-@Model.Id')">Gözat</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 15px;">
+                    <div class="form-group" style="flex: 1;">
+                        <label class="form-label">Hariç Tutulacak Uzantılar (Örn: .tmp, .log)</label>
+                        <input type="text" name="ExcludedExtensions" value="@Model.ExcludedExtensions" class="form-input" />
+                    </div>
+                    <div class="form-group" style="flex: 1;">
+                        <label class="form-label">Hariç Tutulacak Klasörler (Örn: node_modules)</label>
+                        <input type="text" name="ExcludedFolders" value="@Model.ExcludedFolders" class="form-input" />
+                    </div>
+                </div>
+
+                <div class="form-group" style="display: flex; align-items: center; gap: 10px; margin-top: 10px;">
+                    <label class="form-label" style="margin: 0;">Makine Aktif Mi?</label>
+                    <input type="checkbox" name="IsActive" value="true" @(Model.IsActive ? "checked" : "") style="width: 20px; height: 20px;" />
+                    <input type="hidden" name="IsActive" value="false" />
+                </div>
+
+                <button type="submit" class="btn-custom btn-success-custom" style="width: 100%; margin-top: 15px;">Makine Ayarlarını Güncelle</button>
+            </form>
+        </div>
+    </div>
+</div>
+}

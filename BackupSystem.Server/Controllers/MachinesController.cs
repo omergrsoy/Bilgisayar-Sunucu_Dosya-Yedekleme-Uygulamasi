@@ -1,9 +1,12 @@
 ﻿using BackupSystem.Server.Data;
 using BackupSystem.Server.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Linq;
-using Microsoft.AspNetCore.Authorization;
+using System.Threading.Tasks;
 
 namespace BackupSystem.Server.Controllers
 {
@@ -11,15 +14,39 @@ namespace BackupSystem.Server.Controllers
     public class MachinesController : Controller
     {
         private readonly AppDbContext _context;
-
-        public MachinesController(AppDbContext context)
+        private readonly UserManager<IdentityUser> _userManager;
+        public MachinesController(AppDbContext context, UserManager<IdentityUser> userManager)
         {
             _context = context;
+            _userManager = userManager;
         }
-        public IActionResult Index()
+        public async Task<IActionResult> Index(string searchName, string osFilter, string statusFilter)
         {
-            var machines = _context.Machines.ToList();
-            return View(machines);
+            var user = await _userManager.GetUserAsync(User);
+            bool isAdmin = await _userManager.IsInRoleAsync(user, "Admin");
+
+            var query = _context.Machines.Include(m => m.Backups).AsQueryable();
+
+            if (!isAdmin) query = query.Where(m => m.UserId == user.Id);
+
+            if (!string.IsNullOrEmpty(searchName)) 
+                query = query.Where(m => m.Name.Contains(searchName));
+
+            if (!string.IsNullOrEmpty(osFilter)) 
+                query = query.Where(m => m.OSType == osFilter);
+
+            if (!string.IsNullOrEmpty(statusFilter))
+            {
+                var offlineLimit = DateTime.Now.AddMinutes(-5);
+                if (statusFilter == "online") query = query.Where(m => m.IsActive && m.LastHeartbeat >= offlineLimit);
+                else if (statusFilter == "offline") query = query.Where(m => !m.IsActive || m.LastHeartbeat < offlineLimit);
+            }
+
+            ViewBag.SearchName = searchName;
+            ViewBag.OsFilter = osFilter;
+            ViewBag.StatusFilter = statusFilter;
+
+            return View(await query.ToListAsync());
         }
         public IActionResult Create() 
         {
@@ -31,6 +58,7 @@ namespace BackupSystem.Server.Controllers
         {
             if (ModelState.IsValid)
             {
+                machine.UserId = _userManager.GetUserId(User);
                 // İlk eklemede varsayılan olarak şu anki zamanı atıyoruz
                 machine.LastHeartbeat = DateTime.Now;
 
@@ -99,6 +127,44 @@ namespace BackupSystem.Server.Controllers
             }
             return RedirectToAction(nameof(Index));
         }
+
+        // --- DUPLICATI TARZI DOSYA GEZGİNİ API'Sİ ---
+        [HttpGet]
+        public IActionResult GetLocalDirectories(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path))
+                {
+                    // Yol boşsa Sürücüleri (C:\, D:\ vb.) döndür
+                    var drives = System.IO.DriveInfo.GetDrives()
+                        .Where(d => d.IsReady)
+                        .Select(d => d.Name)
+                        .ToList();
+                    return Json(drives);
+                }
+                else
+                {
+                    // Belirtilen yolun içindeki alt klasörleri döndür
+                    var directories = System.IO.Directory.GetDirectories(path)
+                        .Select(d => System.IO.Path.GetFileName(d))
+                        .ToList();
+                    return Json(directories);
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return BadRequest("Bu klasöre erişim izni yok.");
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+
+
+
+
     }
-    
 }
