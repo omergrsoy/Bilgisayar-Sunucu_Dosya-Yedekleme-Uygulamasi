@@ -86,15 +86,19 @@ namespace BackupSystem.Server.Controllers
         [HttpPost]
         public IActionResult Edit(int id, Machine machine)
         {
-            if (id != machine.Id)
-            {
-                return NotFound();
-            }
+            if (id != machine.Id) return NotFound();
 
-            ModelState.Remove("Backups"); // Yine Backups listesini doğrulamadan çıkarıyoruz
+            ModelState.Remove("Backups");
 
             if (ModelState.IsValid)
             {
+                // Veritabanındaki eski kaydı bulup LastHeartbeat'i koruyoruz
+                var existingMachine = _context.Machines.AsNoTracking().FirstOrDefault(m => m.Id == id);
+                if (existingMachine != null)
+                {
+                    machine.LastHeartbeat = existingMachine.LastHeartbeat;
+                }
+
                 _context.Machines.Update(machine);
                 _context.SaveChanges();
                 return RedirectToAction(nameof(Index));

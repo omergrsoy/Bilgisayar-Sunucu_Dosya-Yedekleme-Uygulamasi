@@ -37,9 +37,14 @@
                 </select>
             </div>
 
-            <div class="form-group">
-                <label class="form-label">Yedeklenecek Hedef Dizin</label>
-                <input asp-for="TargetDirectory" class="form-input" placeholder="Örn: C:\Yedekler veya /var/www/" required />
+            <div class="form-group" style="flex: 1;">
+                <label class="form-label">Yedeklenecek Hedef Dizin (Tam Yol)</label>
+                <div style="display: flex; gap: 5px;">
+                    <!-- value ve name yerine güvenli olan asp-for kullanıldı, id eklendi -->
+                    <input asp-for="TargetDirectory" id="target-dir" class="form-input" style="flex: 1;" placeholder="Örn: C:\Projeler" required />
+                    <!-- Eksik olan kapanış tırnağı ('target-dir') düzeltildi -->
+                    <button type="button" class="btn-custom btn-secondary-custom" onclick="openFolderPicker('target-dir')">Gözat</button>
+                </div>
             </div>
 
             <div class="form-group">

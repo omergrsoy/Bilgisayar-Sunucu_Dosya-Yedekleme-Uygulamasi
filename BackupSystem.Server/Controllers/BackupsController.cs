@@ -29,6 +29,7 @@ namespace BackupSystem.Server.Controllers
         }
         // YEDEK DOSYASI İNDİRME METODU
         // YEDEK DOSYASI İNDİRME VE ŞİFRE ÇÖZME METODU
+        // YEDEK DOSYASI İNDİRME VE ŞİFRE ÇÖZME METODU
         public IActionResult Download(int id)
         {
             var backup = _context.Backups.Find(id);
@@ -51,10 +52,16 @@ namespace BackupSystem.Server.Controllers
             // Okunan şifreli veriyi anında (stream üzerinden) çözen mekanizma
             var cryptoStream = new System.Security.Cryptography.CryptoStream(fileStream, aes.CreateDecryptor(), System.Security.Cryptography.CryptoStreamMode.Read);
 
-            // Veritabanında ".enc" olarak kayıtlı ismi temizleyip kullanıcıya ".zip" olarak indireceğiz
-            string downloadName = backup.FileName.EndsWith(".enc")
+            // 1. Veritabanında ".enc" olarak kayıtlı ise ".enc" kısmını temizle
+            string downloadName = backup.FileName.EndsWith(".enc", StringComparison.OrdinalIgnoreCase)
                 ? backup.FileName.Substring(0, backup.FileName.Length - 4)
                 : backup.FileName;
+
+            // 2. KESİN ÇÖZÜM: Dosya adının sonu ".zip" ile bitmiyorsa uzantıyı zorla ekle
+            if (!downloadName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                downloadName += ".zip";
+            }
 
             // cryptoStream'i File() metoduna veriyoruz. ASP.NET Core dosya inerken şifreyi çözecektir.
             return File(cryptoStream, "application/zip", downloadName);

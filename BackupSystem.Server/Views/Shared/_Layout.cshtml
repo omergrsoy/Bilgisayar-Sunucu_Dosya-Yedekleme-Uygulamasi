@@ -103,5 +103,129 @@
             });
     </script>
 
-</body>
+    <div id="folder-picker-modal" class="custom-modal" style="z-index: 1050;">
+        <div class="modal-content" style="width: 500px;">
+            <div class="modal-header" style="margin-bottom: 5px;">
+                <h3 style="margin: 0; font-size: 1.2rem;">📂 Klasör Seçici</h3>
+                <button type="button" class="close-btn" onclick="closeFolderPicker()">&times;</button>
+            </div>
+
+            <div style="background: var(--bg-color); padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; margin-bottom: 10px; font-weight: bold; color: #0d6efd;" id="current-path-text">
+                Bilgisayarım
+            </div>
+
+            <div style="background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 4px; height: 300px; overflow-y: auto; padding: 5px;" id="folder-list">
+                <!-- AJAX ile dolacak -->
+            </div>
+
+            <div style="display: flex; justify-content: space-between; margin-top: 15px;">
+                <button type="button" class="btn-custom btn-secondary-custom" onclick="goUpDirectory()">⬆️ Üst Klasöre Çık</button>
+                <button type="button" class="btn-custom btn-primary-custom" onclick="confirmFolderSelection()">✅ Bu Klasörü Seç</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // --- 1. MODAL VE SEKME (TAB) FONKSİYONLARI ---
+    function openModal(id) {
+    document.getElementById(id).style.display = "block";
+    }
+
+    function closeModal(id) {
+    document.getElementById(id).style.display = "none";
+    }
+
+    window.onclick = function(e) {
+    if (e.target.classList.contains("custom-modal")) e.target.style.display = "none";
+    }
+
+    function switchTab(evt, tabId) {
+    var modalContent = evt.currentTarget.closest('.modal-content');
+    Array.from(modalContent.getElementsByClassName("tab-pane")).forEach(t => {
+    t.style.display = "none";
+    t.classList.remove("active");
+    });
+
+    Array.from(modalContent.getElementsByClassName("tab-btn")).forEach(b => {
+    b.classList.remove("active");
+    });
+
+    var targetTab = document.getElementById(tabId);
+    targetTab.style.display = "block";
+    targetTab.classList.add("active");
+    evt.currentTarget.classList.add("active");
+    }
+
+    // --- 2. KLASÖR SEÇİCİ (BROWSE) FONKSİYONLARI ---
+    let currentTargetInputId = '';
+    let currentBrowsePath = '';
+
+    function openFolderPicker(inputId) {
+    currentTargetInputId = inputId;
+    currentBrowsePath = ''; // Boş bırakınca sürücüleri getirir
+    document.getElementById('folder-picker-modal').style.display = 'block';
+    loadDirectories('');
+    }
+
+    function closeFolderPicker() {
+    document.getElementById('folder-picker-modal').style.display = 'none';
+    }
+
+    function loadDirectories(path) {
+    fetch(`/Machines/GetLocalDirectories?path=${encodeURIComponent(path)}`)
+    .then(response => {
+    if (!response.ok) throw new Error('Erişim engellendi.');
+    return response.json();
+    })
+    .then(data => {
+    currentBrowsePath = path;
+    document.getElementById('current-path-text').innerText = path === '' ? '🖥️ Bilgisayarım (Sürücüler)' : path;
+
+    let list = document.getElementById('folder-list');
+    list.innerHTML = '';
+
+    data.forEach(item => {
+    let nextPath = path === '' ? item : (path.endsWith('\\') ? path + item : path + '\\' + item);
+
+    let div = document.createElement('div');
+    div.style = "padding: 8px 10px; cursor: pointer; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; color: var(--text-color); transition: 0.2s;";
+    div.onmouseover = function() { this.style.backgroundColor = 'rgba(13, 110, 253, 0.1)'; };
+    div.onmouseout = function() { this.style.backgroundColor = 'transparent'; };
+
+    let icon = path === '' ? '💾' : '📁';
+    div.innerHTML = `
+    <span>${icon}</span>
+    <span>${item}</span>`;
+
+    div.onclick = () => loadDirectories(nextPath);
+    list.appendChild(div);
+    });
+    })
+    .catch(err => {
+    alert('⚠️ Bu klasöre erişim izni yok veya sistem klasörü.');
+    });
+    }
+
+    function goUpDirectory() {
+    if (!currentBrowsePath) return;
+
+    let lastSlash = currentBrowsePath.lastIndexOf('\\');
+    if (lastSlash > 0) {
+    let parent = currentBrowsePath.substring(0, lastSlash);
+    if(parent.length === 2 && parent.endsWith(':')) parent += '\\';
+    loadDirectories(parent);
+    } else {
+    loadDirectories('');
+    }
+    }
+
+    function confirmFolderSelection() {
+    if (currentBrowsePath && currentTargetInputId) {
+    document.getElementById(currentTargetInputId).value = currentBrowsePath;
+    }
+    closeFolderPicker();
+    }
+</script>
+
+    </body>
 </html>

@@ -95,3 +95,23 @@
     width: 18px;
     height: 18px;
 }
+
+.btn-purple-custom {
+    background-color: #6f42c1;
+    color: #fff;
+}
+
+    .btn-purple-custom:hover {
+        background-color: #59339d;
+        color: #fff;
+    }
+
+.btn-orange-custom {
+    background-color: #fd7e14;
+    color: #fff;
+}
+
+    .btn-orange-custom:hover {
+        background-color: #e36a0b;
+        color: #fff;
+    }
