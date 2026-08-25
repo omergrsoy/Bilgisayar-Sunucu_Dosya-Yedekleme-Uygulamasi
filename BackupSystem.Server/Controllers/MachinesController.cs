@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using System.IO;
 
 namespace BackupSystem.Server.Controllers
 {
@@ -46,21 +47,60 @@ namespace BackupSystem.Server.Controllers
             ViewBag.OsFilter = osFilter;
             ViewBag.StatusFilter = statusFilter;
 
-            return View(await query.ToListAsync());
+            var machines = await query.ToListAsync();
+
+            // SUNUCUNUN (KENDİ BİLGİSAYARININ) BOŞ ALANINI HESAPLA
+            string? driveLetter = Path.GetPathRoot(Directory.GetCurrentDirectory());
+            DriveInfo drive = new DriveInfo(driveLetter);
+            double freeSpaceGB = drive.IsReady ? Math.Round(drive.AvailableFreeSpace / (1024.0 * 1024 * 1024), 1) : 500;
+            ViewBag.FreeSpaceGB = freeSpaceGB; // Arayüze gönder
+
+            // KULLANILAN ALANLARI YEDEKLERE GÖRE DİNAMİK DOLDUR
+            foreach (var m in machines)
+            {
+                if (m.Backups != null && m.Backups.Any())
+                {
+                    // Yedek boyutları MB cinsinden olduğu için 1024'e bölüp GB'a çeviriyoruz
+                    double totalMB = m.Backups.Sum(b => b.FileSize);
+                    m.UsedStorageGB = Math.Round(totalMB / 1024.0, 2);
+                }
+                else
+                {
+                    m.UsedStorageGB = 0;
+                }
+            }
+
+            // Hesaplanan değerleri veritabanına da kaydet ki güncel kalsın
+            await _context.SaveChangesAsync();
+
+            var users = _userManager.Users.ToList();
+            var userDict = new Dictionary<string, (string Username, string Role)>();
+            foreach (var u in users)
+            {
+                var roles = await _userManager.GetRolesAsync(u);
+                var role = roles.FirstOrDefault() ?? "Kullanıcı";
+                userDict[u.Id] = (u.UserName, role);
+            }
+            ViewBag.UserDict = userDict;
+
+            return View(machines);
         }
-        public IActionResult Create() 
+        public IActionResult Create()
         {
+            string? driveLetter = Path.GetPathRoot(Directory.GetCurrentDirectory());
+            DriveInfo drive = new DriveInfo(driveLetter);
+            ViewBag.FreeSpaceGB = drive.IsReady ? Math.Round(drive.AvailableFreeSpace / (1024.0 * 1024 * 1024), 1) : 500;
+
             return View();
         }
 
         [HttpPost]
-        public IActionResult Create(Machine machine)
+        public async Task<IActionResult> Create(Machine machine)
         {
             if (ModelState.IsValid)
             {
-                machine.UserId = _userManager.GetUserId(User);
-                // İlk eklemede varsayılan olarak şu anki zamanı atıyoruz
-                machine.LastHeartbeat = DateTime.Now;
+                var currentUser = await _userManager.GetUserAsync(User);
+                machine.UserId = currentUser?.Id;
 
                 _context.Machines.Add(machine);
                 _context.SaveChanges();

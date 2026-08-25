@@ -1,31 +1,82 @@
 ﻿@model IEnumerable<BackupSystem.Server.Models.BackupRecord>
-
 @{
     ViewData["Title"] = "Geçmiş Yedekler";
+    // Controller'dan gelen kullanıcı listesi sözlüğünü değişkene alıyoruz
+    var userDict = ViewBag.UserDict as Dictionary<string, (string Username, string Role)>;
 }
 
 <div class="machine-container">
     <div class="machine-header">
-        <h2>Geçmiş Yedekler</h2>
+        <h2>📦 Geçmiş Yedekler</h2>
     </div>
 
+    <!-- GELİŞMİŞ FİLTRELEME ÇUBUĞU (Tarih ve Kullanıcı Eklendi) -->
+    <div style="background: var(--card-bg); padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--border-color);">
+        <form asp-action="Index" method="get" style="display: flex; gap: 15px; align-items: flex-end; flex-wrap: wrap;">
+
+            <div style="flex: 1; min-width: 150px;">
+                <label class="form-label" style="font-size: 0.85rem;">Makine Adı</label>
+                <input type="text" name="searchMachine" value="@ViewBag.SearchMachine" class="form-input" placeholder="Arama yapın..." />
+            </div>
+
+            <div style="flex: 1; min-width: 150px;">
+                <label class="form-label" style="font-size: 0.85rem;">Kullanıcı Adı</label>
+                <input type="text" name="searchUser" value="@ViewBag.SearchUser" class="form-input" placeholder="Sahibine göre ara..." />
+            </div>
+
+            <div style="flex: 1; min-width: 120px;">
+                <label class="form-label" style="font-size: 0.85rem;">Yedek Tipi</label>
+                <select name="typeFilter" class="form-input">
+                    <option value="">Tümü</option>
+                    <option value="Tam" selected="@(ViewBag.TypeFilter == "Tam" ? "selected" : null)">Tam (Full)</option>
+                    <option value="Artımlı" selected="@(ViewBag.TypeFilter == "Artımlı" ? "selected" : null)">Artımlı</option>
+                    <option value="Fark" selected="@(ViewBag.TypeFilter == "Fark" ? "selected" : null)">Fark</option>
+                </select>
+            </div>
+
+            <div style="flex: 1; min-width: 120px;">
+                <label class="form-label" style="font-size: 0.85rem;">Durum</label>
+                <select name="statusFilter" class="form-input">
+                    <option value="">Tümü</option>
+                    <option value="Başarılı" selected="@(ViewBag.StatusFilter == "Başarılı" ? "selected" : null)">Başarılı</option>
+                    <option value="Hatalı" selected="@(ViewBag.StatusFilter == "Hatalı" ? "selected" : null)">Hatalı</option>
+                </select>
+            </div>
+
+            <div style="flex: 1; min-width: 130px;">
+                <label class="form-label" style="font-size: 0.85rem;">Başlangıç Tarihi</label>
+                <input type="date" name="startDate" value="@ViewBag.StartDate" class="form-input" />
+            </div>
+
+            <div style="flex: 1; min-width: 130px;">
+                <label class="form-label" style="font-size: 0.85rem;">Bitiş Tarihi</label>
+                <input type="date" name="endDate" value="@ViewBag.EndDate" class="form-input" />
+            </div>
+
+            <div>
+                <button type="submit" class="btn-custom btn-secondary-custom">Filtrele</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- SADECE ANA TABLO -->
     <table class="machine-table">
         <thead>
             <tr>
                 <th>Tarih</th>
                 <th>Makine Adı</th>
-                <th>Dosya Adı</th>
-                <th>Boyut (MB)</th>
-                <th>Durum</th>
                 <th>Tip</th>
-                <th>İşlemler</th>
+                <th>Geçen Süre</th>
+                <th>Boyut</th>
+                <th>Durum</th>
+                <th style="width: 180px; text-align: center;">İşlemler</th>
             </tr>
         </thead>
         <tbody>
             @if (!Model.Any())
             {
                 <tr>
-                    <td colspan="5" style="text-align:center;">Henüz hiç yedek kaydı bulunmamaktadır.</td>
+                    <td colspan="7" style="text-align:center;">Aradığınız kriterlere uygun yedek bulunamadı.</td>
                 </tr>
             }
             else
@@ -33,24 +84,35 @@
                 @foreach (var item in Model)
                 {
                     <tr>
-                        <td>@item.BackupDate.ToString("dd.MM.yyyy HH:mm:ss")</td>
-                        <td>@(item.Machine != null ? item.Machine.Name : "Silinmiş Makine")</td>
-                        <td>@item.FileName</td>
-                        <td>@item.FileSize MB</td>
+                        <td>@item.BackupDate.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td style="font-weight: bold;">@(item.Machine != null ? item.Machine.Name : "Silinmiş Makine")</td>
+                        <td>@item.BackupType</td>
+                        <td><span style="color: #6c757d;">⏱️ @(string.IsNullOrEmpty(item.Duration) ? "Bilinmiyor" : item.Duration)</span></td>
+                        <td><span style="font-weight: bold;">@item.FileSize MB</span></td>
                         <td>
-                            @if (item.Status == "Başarılı")
+                            @if (item.Status == "Başarılı" && item.ErrorCount == 0)
                             {
                                 <span class="badge-custom badge-active">Başarılı</span>
                             }
+                            else if (item.ErrorCount > 0)
+                            {
+
+                                <span class="badge-custom badge-warning" style="background-color: #fd7e14;">Uyarılar Var</span>
+                            }
                             else
                             {
+
                                 <span class="badge-custom badge-passive">@item.Status</span>
                             }
                         </td>
-                        <td>@item.BackupType</td>
-
-                        <td>
-                            <a asp-controller="Backups" asp-action="Download" asp-route-id="@item.Id" class="btn-custom btn-sm-custom btn-primary-custom">⬇️ İndir</a>
+                        <td style="text-align: center;">
+                            <div style="display: flex; gap: 5px; justify-content: center;">
+                                <button onclick="openModal('yedekDetay-@item.Id')" class="btn-custom btn-sm-custom btn-secondary-custom">Detay</button>
+                                <a asp-controller="Backups" asp-action="Download" asp-route-id="@item.Id" class="btn-custom btn-sm-custom btn-primary-custom">İndir</a>
+                                <form asp-action="Delete" asp-route-id="@item.Id" method="post" style="display:inline;">
+                                    <button type="submit" class="btn-custom btn-sm-custom btn-danger-custom" onclick="return confirm('Yedeği silmek istediğinize emin misiniz?');">Sil</button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 }
@@ -58,3 +120,116 @@
         </tbody>
     </table>
 </div>
+
+<!-- ========================================== -->
+<!-- MODALLAR TABLONUN DIŞINDA (Kusursuz Çalışır) -->
+<!-- ========================================== -->
+@foreach (var item in Model)
+{
+    <!-- Kullanıcı bilgilerini dictionary'den çekiyoruz -->
+    string ownerUsername = "Bilinmiyor";
+    string ownerRole = "Kullanıcı";
+    if (item.Machine != null && item.Machine.UserId != null && userDict != null && userDict.ContainsKey(item.Machine.UserId))
+    {
+        ownerUsername = userDict[item.Machine.UserId].Username;
+        ownerRole = userDict[item.Machine.UserId].Role;
+    }
+
+    <div id="yedekDetay-@item.Id" class="custom-modal">
+        <div class="modal-content" style="width: 700px;">
+            <div class="modal-header">
+                <h3>📊 Yedek Detayları - @item.FileName</h3>
+                <button class="close-btn" onclick="closeModal('yedekDetay-@item.Id')">&times;</button>
+            </div>
+
+            <!-- MAKINELER SAYFASIYLA BİREBİR AYNI TASARLANMIŞ SEKMELER -->
+            <div class="modal-tabs">
+                <button class="tab-btn active" onclick="switchTab(event, 'tab-bilgi-@item.Id')">ℹ️ Bilgi</button>
+                <button class="tab-btn" onclick="switchTab(event, 'tab-detay-@item.Id')">📈 Yedek Detayları</button>
+                <button class="tab-btn" onclick="switchTab(event, 'tab-log-@item.Id')">📜 Loglar</button>
+            </div>
+
+            <!-- 1. BİLGİ SEKMESİ -->
+            <div id="tab-bilgi-@item.Id" class="tab-pane active" style="display: block;">
+                <table class="machine-table" style="margin-top: 10px;">
+                    <tbody>
+                        <tr>
+                            <td style="width: 40%; font-weight: bold;">Sahibi / Rolü</td>
+                            <td>
+                                <strong>@ownerUsername</strong>
+                                @if (ownerRole == "Admin")
+                                {
+                                    <span class="badge-custom" style="background-color: #fd7e14; margin-left: 8px;">👑 @ownerRole</span>
+                                }
+                                else
+                                {
+                                    <span class="badge-custom badge-active" style="margin-left: 8px;">👤 @ownerRole</span>
+                                }
+                            </td>
+                        </tr>
+                        <tr><td style="font-weight: bold;">Makine Adı / ID</td><td>@(item.Machine?.Name) (ID: @item.MachineId)</td></tr>
+                        <tr><td style="font-weight: bold;">Yedek Adı</td><td>@item.FileName</td></tr>
+                        <tr><td style="font-weight: bold;">Başlangıç Tarihi</td><td>@item.BackupDate.ToString("dd.MM.yyyy HH:mm:ss")</td></tr>
+                        <tr><td style="font-weight: bold;">Tamamlanma Tarihi</td><td>@(item.CompletedDate?.ToString("dd.MM.yyyy HH:mm:ss") ?? "Bilinmiyor")</td></tr>
+                        <tr><td style="font-weight: bold;">Geçen Süre</td><td>@(string.IsNullOrEmpty(item.Duration) ? "Bilinmiyor" : item.Duration)</td></tr>
+                        <tr><td style="font-weight: bold;">Dosya Boyutu</td><td>@item.FileSize MB</td></tr>
+                        <tr><td style="font-weight: bold;">İçerikteki Dosya Sayısı</td><td>@(item.FileCount == 0 ? "Hesaplanmadı" : $"{item.FileCount} adet")</td></tr>
+                        <tr>
+                            <td style="font-weight: bold;">Zamanlanmış Görevleri</td>
+                            <td>
+                                <button class="btn-custom btn-sm-custom" style="background-color: #e9ecef; color: #6c757d; border: 1px solid #ced4da; cursor: not-allowed;" disabled title="Filtreleme özelliği eklendikten sonra aktif edilecektir.">Yakında Aktif Edilecek ⏱️</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 2. YEDEK DETAYLARI SEKMESİ -->
+            <div id="tab-detay-@item.Id" class="tab-pane" style="display: none;">
+                <div style="display: flex; flex-direction: column; gap: 15px; margin-top: 15px;">
+                    <div style="background: var(--bg-color); padding: 15px; border-radius: 6px; border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <strong style="font-size: 1.1rem; color: var(--text-color);">Yedek Durumu:</strong><br />
+                            <small style="color: #6c757d;">İşlem sonucunda agent tarafından dönen durum.</small>
+                        </div>
+                        <div>
+                            @if (item.Status == "Başarılı")
+                            {
+                                <span class="badge-custom badge-active" style="font-size: 1rem; padding: 10px;">✅ Başarılı</span>
+                            }
+                            else
+                            {
+
+                                <span class="badge-custom badge-passive" style="font-size: 1rem; padding: 10px;">❌ @item.Status</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div style="background: var(--bg-color); padding: 15px; border-radius: 6px; border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <strong style="font-size: 1.1rem; color: var(--text-color);">Hata Sayısı:</strong><br />
+                            <small style="color: #6c757d;">Yedekleme sırasında okunamayan dosyalar.</small>
+                        </div>
+                        <div>
+                            @if (item.ErrorCount > 0)
+                            {
+                                <a href="/ErrorCenter?backupId=@item.Id" class="btn-custom btn-danger-custom" style="text-decoration: none; font-weight: bold;">@item.ErrorCount Hata Bulundu</a>
+                            }
+                            else
+                            {
+                                <span class="badge-custom badge-active" style="background-color: #198754; font-size: 1rem; padding: 10px;">0 Hata</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. LOGLAR SEKMESİ -->
+            <div id="tab-log-@item.Id" class="tab-pane" style="display: none;">
+                <div style="background: #1e1e1e; color: #00ff00; padding: 15px; border-radius: 6px; height: 300px; overflow-y: auto; font-family: monospace; font-size: 0.9rem;">
+                    @(string.IsNullOrEmpty(item.Logs) ? "Bu yedekleme işlemine ait log kaydı bulunmamaktadır." : item.Logs)
+                </div>
+            </div>
+        </div>
+    </div>
+}

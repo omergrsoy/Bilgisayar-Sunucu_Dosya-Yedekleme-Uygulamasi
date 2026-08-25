@@ -57,14 +57,29 @@
 
             <div class="form-group" style="margin-top: 15px;">
                 <label class="form-label">Hariç Tutulacak Uzantılar</label>
-                <input asp-for="ExcludedExtensions" class="form-input" placeholder="Örn: .tmp, .log, .mp4" />
-                <small style="color: #6c757d;">Bu uzantılara sahip dosyalar yedeklenmeyecektir (Virgülle ayırın).</small>
+                <input type="hidden" asp-for="ExcludedExtensions" id="ext-hidden-create" />
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; padding: 10px; border: 1px solid #ced4da; border-radius: 4px; background: #fff;">
+                    @{
+                        var extsCreate = (Model?.ExcludedExtensions ?? "").Split(',').Select(e => e.Trim()).ToList();
+                        string[] allExtsCreate = { ".tmp", ".log", ".bak", ".old", ".iso", ".exe", ".dll", ".sys", ".mp4", ".zip" };
+                        foreach (var ext in allExtsCreate)
+                        {
+                            <label style="cursor:pointer; display:flex; align-items:center; gap:5px; color: #212529;">
+                                <input type="checkbox" value="@ext" @(extsCreate.Contains(ext) ? "checked" : "") onchange="updateExtensions('ext-hidden-create', this)" /> @ext
+                            </label>
+                        }
+                    }
+                </div>
             </div>
 
             <div class="form-group" style="margin-top: 15px;">
-                <label class="form-label">Hariç Tutulacak Klasörler</label>
-                <input asp-for="ExcludedFolders" class="form-input" placeholder="Örn: node_modules, temp, obj" />
-                <small style="color: #6c757d;">İçinde bu isimlerin geçtiği klasörler tamamen atlanacaktır (Virgülle ayırın).</small>
+                <label class="form-label">Hariç Tutulacak Alt Klasörler</label>
+                <div style="display: flex; gap: 5px;">
+                    <!-- DİKKAT: target-dir id'sini hedef alıyor! Yukarıdaki "Yedeklenecek Hedef Dizin" inputunun id="target-dir" olduğundan emin ol -->
+                    <input asp-for="ExcludedFolders" id="excluded-dir-create" class="form-input" placeholder="Örn: node_modules" />
+                    <button type="button" class="btn-custom btn-secondary-custom" onclick="openSubFolderPicker('excluded-dir-create', 'target-dir')">Alt Klasör Seç</button>
+                </div>
+                <small style="color: #6c757d;">İçinde bu isimlerin geçtiği klasörler tamamen atlanacaktır. Ana hedefin içinden seçin.</small>
             </div>
 
             <div class="form-check-group">

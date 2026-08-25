@@ -106,7 +106,7 @@ namespace BackupSystem.Server.Controllers
             var uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "backups");
             if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
 
-            var uniqueFileName = $"{machine.Name}_{backupType}_{DateTime.Now:yyyyMMdd_HHmmss}_{file.FileName}";
+            var uniqueFileName = $"{machine.Name}_{backupType}_{DateTime.Now:yyyyMMdd_HHmm}_{file.FileName}";
             var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
             using (var fileStream = new FileStream(filePath, FileMode.Create))
@@ -140,8 +140,12 @@ namespace BackupSystem.Server.Controllers
             [FromForm] string fileName,
             [FromForm] int chunkIndex,
             [FromForm] int totalChunks,
+            [FromForm] string startTime,
+            [FromForm] int fileCount,
+            [FromForm] int errorCount,
             IFormFile chunk)
         {
+            DateTime start = DateTime.TryParse(startTime, out var parsed) ? parsed : DateTime.Now;
             var machine = _context.Machines.Find(machineId);
             if (machine == null) return NotFound("Makine bulunamadı.");
 
@@ -161,16 +165,31 @@ namespace BackupSystem.Server.Controllers
             if (chunkIndex == totalChunks - 1)
             {
                 var fileInfo = new FileInfo(filePath);
+                if (!DateTime.TryParse(startTime, out DateTime backupDate))
+                {
+                    backupDate = DateTime.Now;
+                }
+
+                DateTime completedDate = DateTime.Now;
+                TimeSpan duration = DateTime.Now - start;
+                string durationStr = $"{(int)duration.TotalHours:D2}s {duration.Minutes:D2}dk {duration.Seconds:D2}sn";
                 var backupRecord = new BackupRecord
                 {
                     MachineId = machine.Id,
-                    BackupDate = DateTime.Now,
+                    BackupDate = backupDate,
+                    CompletedDate = completedDate,
+                    Duration = durationStr,
+                    FileCount = fileCount, 
+                    ErrorCount = errorCount,
                     FileName = fileName,
-                    // Birleştirilmiş dev dosyanın son boyutunu hesaplıyoruz
                     FileSize = Math.Round(fileInfo.Length / 1024.0 / 1024.0, 2),
                     Status = "Başarılı",
                     BackupType = backupType ?? "Tam"
                 };
+
+                backupRecord.FileCount = fileCount;
+                backupRecord.Duration = $"{(int)duration.TotalHours:D2}s {duration.Minutes:D2}dk {duration.Seconds:D2}sn";
+                backupRecord.CompletedDate = DateTime.Now;
 
                 _context.Backups.Add(backupRecord);
                 await _context.SaveChangesAsync();
@@ -178,7 +197,7 @@ namespace BackupSystem.Server.Controllers
                 var ftpService = HttpContext.RequestServices.GetRequiredService<FtpUploadService>();
                 _ = Task.Run(() => ftpService.UploadFileAsync(filePath, fileName));
 
-                return Ok(new { message = "Tüm parçalar başarıyla birleştirildi ve yedek tamamlandı!" });
+                return Ok(new { message = "Tüm parçalar birleştirildi ve yedek tamamlandı!" });
 
                 // --- E-POSTA BİLDİRİMİ TETİKLEME ---
                 var notifier = HttpContext.RequestServices.GetRequiredService<NotificationService>();
@@ -187,7 +206,7 @@ namespace BackupSystem.Server.Controllers
                                         $"<b>Makine:</b> {machine.Name}<br>" +
                                         $"<b>Yedek Tipi:</b> {backupType}<br>" +
                                         $"<b>Dosya Boyutu:</b> {backupRecord.FileSize} MB<br>" +
-                                        $"<b>Tarih:</b> {DateTime.Now:dd.MM.yyyy HH:mm:ss}";
+                                        $"<b>Tarih:</b> {DateTime.Now:dd.MM.yyyy HH:mm}";
 
                 await notifier.SendEmailNotificationAsync($"✅ Başarılı Yedek: {machine.Name}", successMessage);
 

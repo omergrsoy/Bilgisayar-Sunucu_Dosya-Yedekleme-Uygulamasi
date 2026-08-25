@@ -159,12 +159,28 @@
     // --- 2. KLASÖR SEÇİCİ (BROWSE) FONKSİYONLARI ---
     let currentTargetInputId = '';
     let currentBrowsePath = '';
+    let isSubFolderMode = false;
+    let baseFolderPath = '';
 
     function openFolderPicker(inputId) {
     currentTargetInputId = inputId;
     currentBrowsePath = ''; // Boş bırakınca sürücüleri getirir
     document.getElementById('folder-picker-modal').style.display = 'block';
     loadDirectories('');
+    }
+
+    function openSubFolderPicker(inputId, targetDirId) {
+        let targetDir = document.getElementById(targetDirId).value;
+        if (!targetDir || targetDir.trim() === '') {
+            alert('Lütfen önce Yedeklenecek Hedef Dizini (Tam Yol) belirleyin!');
+            return;
+        }
+        currentTargetInputId = inputId;
+        currentBrowsePath = targetDir; 
+        baseFolderPath = targetDir.toLowerCase(); 
+        isSubFolderMode = true;
+        document.getElementById('folder-picker-modal').style.display = 'block';
+        loadDirectories(targetDir);
     }
 
     function closeFolderPicker() {
@@ -207,25 +223,57 @@
     }
 
     function goUpDirectory() {
-    if (!currentBrowsePath) return;
+        if (!currentBrowsePath) return; 
+        
+        if (isSubFolderMode && currentBrowsePath.toLowerCase() === baseFolderPath) {
+            alert('Hedef dizinin daha üstüne çıkamazsınız!');
+            return;
+        }
 
-    let lastSlash = currentBrowsePath.lastIndexOf('\\');
-    if (lastSlash > 0) {
-    let parent = currentBrowsePath.substring(0, lastSlash);
-    if(parent.length === 2 && parent.endsWith(':')) parent += '\\';
-    loadDirectories(parent);
-    } else {
-    loadDirectories('');
-    }
+        let lastSlash = currentBrowsePath.lastIndexOf('\\');
+        if (lastSlash > 0) {
+            let parent = currentBrowsePath.substring(0, lastSlash);
+            if(parent.length === 2 && parent.endsWith(':')) parent += '\\';
+            loadDirectories(parent);
+        } else {
+            if(!isSubFolderMode) loadDirectories(''); 
+        }
     }
 
-    function confirmFolderSelection() {
-    if (currentBrowsePath && currentTargetInputId) {
-    document.getElementById(currentTargetInputId).value = currentBrowsePath;
+function confirmFolderSelection() {
+        if (currentBrowsePath && currentTargetInputId) {
+            if (isSubFolderMode) {
+                if (currentBrowsePath.toLowerCase() === baseFolderPath) {
+                    alert('Ana dizinin kendisini hariç tutamazsınız! Lütfen içeri girip bir klasör seçin.');
+                    return;
+                }
+                let folderName = currentBrowsePath.substring(currentBrowsePath.lastIndexOf('\\') + 1);
+                let existingValue = document.getElementById(currentTargetInputId).value;
+                let folderArray = existingValue ? existingValue.split(',').map(e => e.trim()).filter(e => e !== '') : [];
+                
+                if(!folderArray.includes(folderName)) folderArray.push(folderName);
+                document.getElementById(currentTargetInputId).value = folderArray.join(', ');
+            } else {
+                document.getElementById(currentTargetInputId).value = currentBrowsePath;
+            }
+        }
+        closeFolderPicker();
     }
-    closeFolderPicker();
+
+    function updateExtensions(hiddenId, checkbox) {
+        let hiddenInput = document.getElementById(hiddenId);
+        let currentArray = hiddenInput.value ? hiddenInput.value.split(',').map(e => e.trim()).filter(e => e !== '') : [];
+
+        if (checkbox.checked) {
+            if (!currentArray.includes(checkbox.value)) currentArray.push(checkbox.value);
+        } else {
+            currentArray = currentArray.filter(e => e !== checkbox.value);
+        }
+        hiddenInput.value = currentArray.join(', ');
     }
 </script>
+
+
 
     </body>
 </html>

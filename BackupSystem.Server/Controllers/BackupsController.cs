@@ -1,5 +1,6 @@
 ﻿using BackupSystem.Server.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Linq;
@@ -10,20 +11,72 @@ namespace BackupSystem.Server.Controllers
     public class BackupsController : Controller
     {
         private readonly AppDbContext _context;
+        private readonly UserManager<IdentityUser> _userManager;
 
-        public BackupsController(AppDbContext context)
+        public BackupsController(AppDbContext context, UserManager<IdentityUser> userManager)
         {
             _context = context;
+            _userManager = userManager;
         }
 
-        public IActionResult Index()
+        public async Task<IActionResult> Index(string searchMachine, string searchUser, string typeFilter, string statusFilter, DateTime? startDate, DateTime? endDate)
         {
-            // Geçmiş yedekleri, makine bilgileriyle birlikte (Include) 
-            // tarihe göre azalan (en yeni en üstte) sırayla çekiyoruz.
-            var backups = _context.Backups
-                                  .Include(b => b.Machine)
-                                  .OrderByDescending(b => b.BackupDate)
-                                  .ToList();
+            var currentUser = await _userManager.GetUserAsync(User);
+            bool isAdmin = await _userManager.IsInRoleAsync(currentUser, "Admin");
+
+            var query = _context.Backups.Include(b => b.Machine).AsQueryable();
+
+            // ROL KONTROLÜ: Admin değilse sadece kendi makinelerinin yedeklerini görsün
+            if (!isAdmin)
+            {
+                query = query.Where(b => b.Machine != null && b.Machine.UserId == currentUser.Id);
+            }
+
+            // FİLTRELEME İŞLEMLERİ
+            if (!string.IsNullOrEmpty(searchMachine))
+                query = query.Where(b => b.Machine != null && b.Machine.Name.Contains(searchMachine));
+
+            if (!string.IsNullOrEmpty(typeFilter))
+                query = query.Where(b => b.BackupType == typeFilter);
+
+            if (!string.IsNullOrEmpty(statusFilter))
+                query = query.Where(b => b.Status == statusFilter);
+
+            if (startDate.HasValue)
+                query = query.Where(b => b.BackupDate >= startDate.Value);
+
+            if (endDate.HasValue)
+                query = query.Where(b => b.BackupDate <= endDate.Value);
+
+            var backups = await query.OrderByDescending(b => b.BackupDate).ToListAsync();
+
+            var users = _userManager.Users.ToList();
+            var userDict = new Dictionary<string, (string Username, string Role)>();
+
+            foreach (var u in users)
+            {
+                var roles = await _userManager.GetRolesAsync(u);
+                var role = roles.FirstOrDefault() ?? "Kullanıcı";
+                userDict[u.Id] = (u.UserName, role);
+            }
+
+            // 4. KULLANICI ADINA GÖRE FİLTRELEME
+            if (!string.IsNullOrEmpty(searchUser))
+            {
+                var matchingUserIds = userDict
+                    .Where(kvp => kvp.Value.Username.Contains(searchUser, StringComparison.OrdinalIgnoreCase))
+                    .Select(kvp => kvp.Key).ToList();
+
+                backups = backups.Where(b => b.Machine != null && matchingUserIds.Contains(b.Machine.UserId)).ToList();
+            }
+
+            ViewBag.SearchMachine = searchMachine;
+            ViewBag.SearchUser = searchUser;
+            ViewBag.TypeFilter = typeFilter;
+            ViewBag.StatusFilter = statusFilter;
+            ViewBag.StartDate = startDate?.ToString("yyyy-MM-dd");
+            ViewBag.EndDate = endDate?.ToString("yyyy-MM-dd");
+            ViewBag.UserDict = userDict; // Modal'da basmak için Dictionary'i View'a yolluyoruz
 
             return View(backups);
         }
@@ -66,5 +119,21 @@ namespace BackupSystem.Server.Controllers
             // cryptoStream'i File() metoduna veriyoruz. ASP.NET Core dosya inerken şifreyi çözecektir.
             return File(cryptoStream, "application/zip", downloadName);
         }
+
+        [HttpPost]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var backup = await _context.Backups.FindAsync(id);
+            if (backup != null)
+            {
+                var filePath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "backups", backup.FileName);
+                if (System.IO.File.Exists(filePath)) System.IO.File.Delete(filePath);
+
+                _context.Backups.Remove(backup);
+                await _context.SaveChangesAsync();
+            }
+            return RedirectToAction(nameof(Index));
+        }
+
     }
 }

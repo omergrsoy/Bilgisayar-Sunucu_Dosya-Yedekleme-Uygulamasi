@@ -114,6 +114,7 @@ namespace BackupSystem.Agent
 
         private async Task TakeBackupAndUploadAsync(string serverUrl, int machineId, string backupType, DateTime? referenceDate, string excludedExtensions, string excludedFolders, int chunkCount, int bandwidthLimit, string bandwidthUnit, CancellationToken stoppingToken)
         {
+            DateTime backupStartTime = DateTime.Now; // Sayaç başlat
             var targetDir = _configuration["AgentSettings:TargetDirectory"];
             if (!Directory.Exists(targetDir)) return;
 
@@ -159,19 +160,31 @@ namespace BackupSystem.Agent
                 return;
             }
 
-            var tempZipPath = Path.Combine(Path.GetTempPath(), $"backup_{machineId}_{DateTime.Now:yyyyMMddHHmmss}.zip");
+            var tempZipPath = Path.Combine(Path.GetTempPath(), $"backup_{machineId}_{DateTime.Now:yyyyMMddHHmm}.zip");
             var tempEncPath = tempZipPath + ".enc"; // Şifreli Dosya
+
+            int fileCount = filesToBackup.Count;
+            int errorCount = 0;
 
             try
             {
-                _logger.LogInformation($"📦 [{backupType}] Yedeklemesi: {filesToBackup.Count} adet dosya sıkıştırılıyor...");
+                _logger.LogInformation($"📦 [{backupType}] Yedeklemesi: {fileCount} adet dosya sıkıştırılıyor...");
 
                 using (var zip = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
                 {
                     foreach (var file in filesToBackup)
                     {
-                        var relativePath = Path.GetRelativePath(targetDir, file);
-                        zip.CreateEntryFromFile(file, relativePath);
+
+                        try
+                        {
+                            var relativePath = Path.GetRelativePath(targetDir, file);
+                            zip.CreateEntryFromFile(file, relativePath);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning($"Dosya okunamadı ve atlandı: {file} - Hata: {ex.Message}");
+                            errorCount++;
+                        }
                     }
                 }
 
@@ -223,6 +236,9 @@ namespace BackupSystem.Agent
                         form.Add(new StringContent(uniqueFileName), "fileName");
                         form.Add(new StringContent(i.ToString()), "chunkIndex"); // Kaçıncı parça?
                         form.Add(new StringContent(totalChunks.ToString()), "totalChunks"); // Toplam parça sayısı
+                        form.Add(new StringContent(backupStartTime.ToString("O")), "startTime");
+                        form.Add(new StringContent(fileCount.ToString()), "fileCount");
+                        form.Add(new StringContent(errorCount.ToString()), "errorCount");
 
                         // Okunan byte'lar forma dosya parçası olarak gidiyor.
                         var chunkContent = new ByteArrayContent(buffer, 0, bytesRead);

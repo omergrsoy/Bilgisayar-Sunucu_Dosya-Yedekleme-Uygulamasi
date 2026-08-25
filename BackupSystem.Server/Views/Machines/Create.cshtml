@@ -40,9 +40,9 @@
             <div class="form-group" style="flex: 1;">
                 <label class="form-label">Yedeklenecek Hedef Dizin (Tam Yol)</label>
                 <div style="display: flex; gap: 5px;">
-                    <!-- value ve name yerine güvenli olan asp-for kullanıldı, id eklendi -->
+
                     <input asp-for="TargetDirectory" id="target-dir" class="form-input" style="flex: 1;" placeholder="Örn: C:\Projeler" required />
-                    <!-- Eksik olan kapanış tırnağı ('target-dir') düzeltildi -->
+
                     <button type="button" class="btn-custom btn-secondary-custom" onclick="openFolderPicker('target-dir')">Gözat</button>
                 </div>
             </div>
@@ -53,16 +53,39 @@
                 <small style="color: #6c757d;">Her gün bu saatte otomatik yedekleme başlatılır.</small>
             </div>
 
-            <div class="form-group" style="margin-top: 15px;">
-                <label class="form-label">Hariç Tutulacak Uzantılar</label>
-                <input asp-for="ExcludedExtensions" class="form-input" placeholder="Örn: .tmp, .log, .mp4" />
-                <small style="color: #6c757d;">Bu uzantılara sahip dosyalar yedeklenmeyecektir (Virgülle ayırın).</small>
+            <div class="form-group">
+                <label class="form-label">Yedekleme İçin Ayrılan Kota (GB)</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <!-- max değeri ViewBag'den dinamik geliyor! -->
+                    <input type="number" asp-for="TotalStorageGB" class="form-input" min="1" max="@ViewBag.FreeSpaceGB" value="50" required />
+                    <span style="font-weight:bold; color: #212529;">GB</span>
+                </div>
+                <small style="color: #6c757d;">Sunucunuzdaki kullanılabilir boş alan: <strong style="color: #0d6efd;">@ViewBag.FreeSpaceGB GB</strong>. Bu makine için en fazla bu kadar alan ayırabilirsiniz.</small>
             </div>
 
             <div class="form-group" style="margin-top: 15px;">
-                <label class="form-label">Hariç Tutulacak Klasörler</label>
-                <input asp-for="ExcludedFolders" class="form-input" placeholder="Örn: node_modules, temp, obj" />
-                <small style="color: #6c757d;">İçinde bu isimlerin geçtiği klasörler tamamen atlanacaktır (Virgülle ayırın).</small>
+                <label class="form-label">Hariç Tutulacak Uzantılar</label>
+                <div style="display: flex; gap: 15px; flex-wrap: wrap; margin-top: 5px;">
+                    @foreach (var ext in new[] { ".tmp", ".log", ".mp4", ".iso", ".exe", ".bak" })
+                    {
+                        <label style="cursor: pointer;">
+                            <!-- Checkbox'a tıklandığında aşağıdaki hidden input'u günceller -->
+                            <input type="checkbox" value="@ext" onchange="updateExtensions('ExcludedExtensions', this)" /> @ext
+                        </label>
+                    }
+                </div>
+                <!-- Gerçek veri burada tutulur ve veritabanına gider -->
+                <input type="hidden" asp-for="ExcludedExtensions" id="ExcludedExtensions" />
+            </div>
+
+            <div class="form-group" style="margin-top: 15px;">
+                <label class="form-label">Hariç Tutulacak Alt Klasörler</label>
+                <div style="display: flex; gap: 5px;">
+
+                    <input asp-for="ExcludedFolders" id="ExcludedFolders" class="form-input" style="flex: 1;" placeholder="Örn: node_modules" />
+                    <button type="button" class="btn-custom btn-secondary-custom" onclick="openSubFolderPicker('excluded-dir-create', 'target-dir')">Alt Klasör Seç</button>
+                </div>
+                <small style="color: #6c757d;">İçinde bu isimlerin geçtiği klasörler tamamen atlanacaktır. Ana hedefin içinden seçin.</small>
             </div>
 
             <div class="form-check-group">
@@ -74,7 +97,6 @@
                 <button type="submit" class="btn-custom btn-success-custom">Kaydet</button>
                 <a asp-action="Index" class="btn-custom btn-secondary-custom">Listeye Dön</a>
             </div>
-
 
         </form>
     </div>

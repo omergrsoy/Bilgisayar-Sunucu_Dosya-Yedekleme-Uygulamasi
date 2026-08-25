@@ -20,7 +20,7 @@ namespace BackupSystem.Server.Models
         public DateTime? LastScheduledBackupDate { get; set; }
         public ICollection<BackupRecord>? Backups { get; set; }
         public string? UserId { get; set; }
-        public double TotalStorageGB { get; set; } = 500;
+        public double TotalStorageGB { get; set; }
         public double UsedStorageGB { get; set; } = 0;
 
     }

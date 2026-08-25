@@ -1,11 +1,11 @@
 ﻿@model IEnumerable<BackupSystem.Server.Models.Machine>
-@{ 
-    ViewData["Title"] = "Makineler"; 
+@{
+    ViewData["Title"] = "Makineler";
 }
 
 <div class="machine-container">
     <div class="machine-header">
-        <h2>💻 Kayıtlı Makineler</h2>
+        <h2>💻 Makineler</h2>
         <a asp-action="Create" class="btn-custom btn-primary-custom">Yeni Makine Ekle</a>
     </div>
 
@@ -47,6 +47,7 @@
         <thead>
             <tr>
                 <th>Makine Adı</th>
+                <th>Sahibi</th>
                 <th>İşletim Sistemi</th>
                 <th>Durum</th>
                 <th>Depolama Alanı</th>
@@ -56,15 +57,40 @@
         <tbody>
             @foreach (var item in Model)
             {
-                // Çevrimiçi/Çevrimdışı Hesaplaması
+                // Çevrimiçi/Çevrimdışı <Hesaplaması></Hesaplaması>
                 var timeSpan = DateTime.Now - item.LastHeartbeat;
                 int hours = (int)timeSpan.TotalHours;
                 int minutes = timeSpan.Minutes;
                 bool isOnline = item.IsActive && timeSpan.TotalMinutes <= 5;
-                double storagePercent = item.TotalStorageGB > 0 ? (item.UsedStorageGB / item.TotalStorageGB) * 100 : 0;
 
+                double storagePercent = item.TotalStorageGB > 0 ? (item.UsedStorageGB / item.TotalStorageGB) * 100 : 0;
+                int barWidth = (int)storagePercent;
+                string barColor = barWidth > 80 ? "#dc3545" : "#0d6efd";
+
+                string ownerUsername = "Bilinmiyor";
+                string ownerRole = "Kullanıcı";
+
+                // ÇÖZÜM: ViewBag içindeki veriyi C#'a gerçek tipiyle (Dictionary olarak) tanıtıyoruz
+                var userDict = ViewBag.UserDict as Dictionary<string, (string Username, string Role)>;
+
+                if (item.UserId != null && userDict != null && userDict.ContainsKey(item.UserId))
+                {
+                    ownerUsername = userDict[item.UserId].Username;
+                    ownerRole = userDict[item.UserId].Role;
+                }
                 <tr>
                     <td style="font-weight: bold;">@item.Name</td>
+                    <td>
+                        <strong>@ownerUsername</strong><br />
+                        @if (ownerRole == "Admin")
+                        {
+                            <span class="badge-custom" style="background-color: #fd7e14;">👑 Admin</span>
+                        }
+                        else
+                        {
+                            <span class="badge-custom badge-active" style="background-color: #198754;">👤 Kullanıcı</span>
+                        }
+                    </td>
                     <td>@item.OSType</td>
                     <td>
                         @if (isOnline)
@@ -79,14 +105,15 @@
                     <td>
                         <div style="font-size: 0.85rem; font-weight:bold;">@item.UsedStorageGB GB / @item.TotalStorageGB GB</div>
                         <div style="width: 100%; background: rgba(255,255,255,0.2); height: 8px; border-radius: 4px; overflow: hidden; margin-top: 4px; border: 1px solid var(--border-color);">
-                            <div style="width: @storagePercent%; background-color: @(storagePercent > 80 ? "#dc3545" : "#0d6efd"); height: 100%;"></div>
+
+                            <div style="width: @(barWidth)%; background-color: @barColor; height: 100%;"></div>
                         </div>
                     </td>
                     <td style="text-align:center;">
                         <div style="display: flex; gap: 5px; justify-content: center;">
                             <button onclick="openModal('modal-detay-@item.Id')" class="btn-custom btn-sm-custom btn-secondary-custom">Detay</button>
                             <button onclick="openModal('modal-yedekle-@item.Id')" class="btn-custom btn-sm-custom btn-success-custom">Yedekle</button>
-                            
+
                             <form asp-action="Delete" asp-route-id="@item.Id" method="post" style="display:inline;">
                                 <button type="submit" class="btn-custom btn-sm-custom btn-danger-custom" onclick="return confirm('Bu makineyi silmek istediğinize emin misiniz?');">Sil</button>
                             </form>
@@ -109,17 +136,86 @@
 
 <style>
     /* Modalların Genel Yapısı ve Sekme Tasarımları */
-    .custom-modal { display: none; position: fixed; z-index: 999; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); }
-    .modal-content { background: var(--card-bg, #fff); margin: 5% auto; padding: 25px; border: 1px solid var(--border-color, #ccc); width: 65%; border-radius: 8px; color: var(--text-color, #333); max-height: 85vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
-    .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color, #ccc); padding-bottom: 15px; margin-bottom: 15px; }
-    .close-btn { color: #aaa; font-size: 28px; font-weight: bold; background: none; border: none; cursor: pointer; }
-    .close-btn:hover { color: #dc3545; }
-    
-    .modal-tabs { display: flex; border-bottom: 2px solid var(--border-color, #ccc); margin-bottom: 15px; }
-    .tab-btn { background: none; border: none; padding: 10px 20px; cursor: pointer; color: #6c757d; font-weight: bold; font-size: 1rem; transition: border 0.2s; }
-    .tab-btn:hover { color: var(--text-color, #000); }
-    .tab-btn.active { color: #0d6efd; border-bottom: 3px solid #0d6efd; margin-bottom: -2px; }
-    
-    .tab-pane { display: none; padding: 10px 0; }
-    .tab-pane.active { display: block; }
+    .custom-modal {
+        display: none;
+        position: fixed;
+        z-index: 999;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.6);
+        backdrop-filter: blur(4px);
+    }
+
+    .modal-content {
+        background: var(--card-bg, #fff);
+        margin: 5% auto;
+        padding: 25px;
+        border: 1px solid var(--border-color, #ccc);
+        width: 65%;
+        border-radius: 8px;
+        color: var(--text-color, #333);
+        max-height: 85vh;
+        overflow-y: auto;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--border-color, #ccc);
+        padding-bottom: 15px;
+        margin-bottom: 15px;
+    }
+
+    .close-btn {
+        color: #aaa;
+        font-size: 28px;
+        font-weight: bold;
+        background: none;
+        border: none;
+        cursor: pointer;
+    }
+
+        .close-btn:hover {
+            color: #dc3545;
+        }
+
+    .modal-tabs {
+        display: flex;
+        border-bottom: 2px solid var(--border-color, #ccc);
+        margin-bottom: 15px;
+    }
+
+    .tab-btn {
+        background: none;
+        border: none;
+        padding: 10px 20px;
+        cursor: pointer;
+        color: #6c757d;
+        font-weight: bold;
+        font-size: 1rem;
+        transition: border 0.2s;
+    }
+
+        .tab-btn:hover {
+            color: var(--text-color, #000);
+        }
+
+        .tab-btn.active {
+            color: #0d6efd;
+            border-bottom: 3px solid #0d6efd;
+            margin-bottom: -2px;
+        }
+
+    .tab-pane {
+        display: none;
+        padding: 10px 0;
+    }
+
+        .tab-pane.active {
+            display: none;
+        }
 </style>
