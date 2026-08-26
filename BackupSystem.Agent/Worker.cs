@@ -114,7 +114,6 @@ namespace BackupSystem.Agent
 
         private async Task TakeBackupAndUploadAsync(string serverUrl, int machineId, string backupType, DateTime? referenceDate, string excludedExtensions, string excludedFolders, int chunkCount, int bandwidthLimit, string bandwidthUnit, CancellationToken stoppingToken)
         {
-            DateTime backupStartTime = DateTime.Now; // Sayaç başlat
             var targetDir = _configuration["AgentSettings:TargetDirectory"];
             if (!Directory.Exists(targetDir)) return;
 
@@ -219,6 +218,8 @@ namespace BackupSystem.Agent
 
                 string uniqueFileName = $"backup_{machineId}_{backupType}_{DateTime.Now:yyyyMMdd_HHmm}.enc";
 
+                DateTime backupStartTime = DateTime.Now; // Sayaç başlat
+                bool isUploadSuccessful = true;
                 using (var fileStream = new FileStream(tempEncPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 using (var throttledStream = new ThrottledStream(fileStream, maxUploadSpeedBps))
                 {
@@ -255,13 +256,20 @@ namespace BackupSystem.Agent
                         }
                         else
                         {
-                            _logger.LogError($"❌ Hata: Yükleme {i + 1}. parçada kesildi!");
+                            // SUNUCUNUN FIRLATTIĞI GERÇEK HATAYI EKRANA YAZDIR:
+                            var errorMsg = await response.Content.ReadAsStringAsync();
+                            _logger.LogError($"❌ Hata: Yükleme {i + 1}. parçada kesildi! Sunucu Yanıtı: {response.StatusCode} - {errorMsg}");
+
+                            isUploadSuccessful = false; // Başarısız oldu olarak işaretle
                             break;
                         }
                     }
                 }
 
-                _logger.LogInformation($"✅ [{backupType}] yedeği sunucuya BAŞARIYLA gönderildi!");
+                if (isUploadSuccessful)
+                {
+                    _logger.LogInformation($"✅ [{backupType}] yedeği sunucuya BAŞARIYLA gönderildi!");
+                }
 
             }
             catch (Exception ex)

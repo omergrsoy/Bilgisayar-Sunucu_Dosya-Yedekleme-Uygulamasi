@@ -6,45 +6,182 @@
 <div class="machine-container">
     <div class="machine-header">
         <h2>⏱️ Zamanlanmış Görevler</h2>
-        <small style="color: #6c757d;">Her gün otomatik olarak çalışacak yedekleme planları.</small>
     </div>
 
     <table class="machine-table">
         <thead>
             <tr>
                 <th>Makine Adı</th>
-                <th>IP Adresi</th>
-                <th>Hedef Dizin</th>
                 <th>Çalışma Saati</th>
                 <th>Durum</th>
+                <th style="width: 180px; text-align:center;">İşlemler</th>
             </tr>
         </thead>
         <tbody>
-            @if (!Model.Any())
-            {
-                <tr><td colspan="5" style="text-align:center;">Henüz zamanlanmış bir görev yok.</td></tr>
-            }
-
             @foreach (var item in Model)
             {
+                var timeSpan = DateTime.Now - item.LastHeartbeat;
+                bool isOnline = item.IsActive && timeSpan.TotalMinutes <= 5;
+
                 <tr>
-                    <td>@item.Name</td>
-                    <td>@item.IpAddress</td>
-                    <td>@item.TargetDirectory</td>
-                    <td style="font-weight: bold; color: #0d6efd;">@item.DailyBackupTime</td>
                     <td>
-                        @if (item.IsActive)
+                        <!-- Makine adına tıklandığında "cihazDetay" (Makine Detayları) açılır -->
+                        <a href="javascript:void(0);" onclick="openModal('modal-detay-@item.Id')" style="color: #0d6efd; font-weight: bold; text-decoration: none; font-size: 1.05rem;">
+                            🖥️ @item.Name
+                        </a>
+                    </td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(item.DailyBackupTime))
                         {
-                            <span class="badge-custom badge-active">Bekleniyor</span>
+                            <span class="badge-custom" style="background-color: #6f42c1; font-size: 0.9rem;">🕒 @item.DailyBackupTime</span>
+                        }
+                        else
+                        {
+                            <span style="color: #6c757d; font-style: italic;">Planlanmamış</span>
+                        }
+                    </td>
+                    <td>
+                        @if (isOnline)
+                        {
+                            <span class="badge-custom badge-active">Çevrimiçi</span>
                         }
                         else
                         {
 
-                            <span class="badge-custom badge-passive">Makine Pasif</span>
+                            <span class="badge-custom badge-passive">Çevrimdışı</span>
                         }
+                    </td>
+                    <td style="text-align:center;">
+                        <div style="display: flex; gap: 5px; justify-content: center;">
+                            <button onclick="openModal('task-detay-@item.Id')" class="btn-custom btn-sm-custom btn-secondary-custom">Detay</button>
+                            <a asp-action="Edit" asp-route-id="@item.Id" class="btn-custom btn-sm-custom btn-warning-custom">Düzenle</a>
+                        </div>
                     </td>
                 </tr>
             }
         </tbody>
     </table>
 </div>
+
+<!-- ========================================== -->
+<!-- MODALLAR BÖLÜMÜ -->
+<!-- ========================================== -->
+@foreach (var item in Model)
+{
+    var lastBackup = item.Backups?.OrderByDescending(b => b.BackupDate).FirstOrDefault();
+    // Bu makineye ait toplam hata sayısını bul
+    var totalTaskErrors = item.Backups?.Sum(b => b.ErrorCount) ?? 0;
+
+    <!-- 1. Makine Adına Tıklayınca Açılan Orijinal Modallar (Makineler sekmesinden çekiyoruz) -->
+    @await Html.PartialAsync("~/Views/Machines/_BackupModal.cshtml", item)
+    @await Html.PartialAsync("~/Views/Machines/_DetailModal.cshtml", item)
+
+    <!-- 2. Görev Özel Detay Modalı (İşlemler kısmındaki butona basınca açılır) -->
+    <div id="task-detay-@item.Id" class="custom-modal">
+        <div class="modal-content" style="width: 500px;">
+            <div class="modal-header">
+                <h3>📋 Görev Detayları - @item.Name</h3>
+                <button type="button" class="close-btn" onclick="closeModal('task-detay-@item.Id')">&times;</button>
+            </div>
+
+            <table class="machine-table" style="margin-top: 15px;">
+                <tbody>
+                    <tr><td style="font-weight: bold; width: 40%;">IP Adresi</td><td>@item.IpAddress</td></tr>
+                    <tr><td style="font-weight: bold;">Hedef Dizin</td><td>@item.TargetDirectory</td></tr>
+                    <tr><td style="font-weight: bold; color: #6f42c1;">Çalışma Saati</td><td style="font-weight: bold;">@(item.DailyBackupTime ?? "Atanmamış")</td></tr>
+
+                    <tr>
+                        <td style="font-weight: bold;">Son Alınan Yedek</td>
+                        <td>
+                            @if (lastBackup != null)
+                            {
+                                <!-- Yedek adına tıklanınca mevcut Görev modalı kapanır, Yedek Detay modalı açılır -->
+                                <a href="javascript:void(0);" onclick="closeModal('task-detay-@item.Id'); openModal('yedekDetay-@lastBackup.Id');" style="color: #198754; font-weight: bold; text-decoration: underline;">
+                                    @lastBackup.FileName
+                                </a>
+                            }
+                            else
+                            {
+                                <span style="color: #6c757d;">Henüz görev çalışmadı/Yedek yok.</span>
+                            }
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="font-weight: bold;">Görev Hataları</td>
+                        <td>
+                            @if (totalTaskErrors > 0)
+                            {
+                                <!-- Hata Merkezi sayfasına filtrelenmiş bir biçimde yönlendirme[cite: 1] -->
+                                <a href="/Logs/Errors?machineId=@item.Id" class="badge-custom badge-warning" style="text-decoration: none; padding: 6px 10px;">
+                                    @totalTaskErrors Hata (İncele)
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="badge-custom badge-active">0 Hata</span>
+                            }
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 3. Son Yedeğin Detay Modalı (Eğer son yedek varsa) -->
+    @if (lastBackup != null)
+    {
+        <div id="yedekDetay-@lastBackup.Id" class="custom-modal">
+            <div class="modal-content" style="width: 700px;">
+                <div class="modal-header">
+                    <h3>📊 Yedek Detayları - @lastBackup.FileName</h3>
+                    <button type="button" class="close-btn" onclick="closeModal('yedekDetay-@lastBackup.Id')">&times;</button>
+                </div>
+
+                <div class="modal-tabs">
+                    <button type="button" class="tab-btn active" onclick="switchTab(event, 'tab-bilgi-@lastBackup.Id')">ℹ️ Bilgi</button>
+                    <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-detay-@lastBackup.Id')">📈 Yedek Detayları</button>
+                    <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-log-@lastBackup.Id')">📜 Loglar</button>
+                </div>
+
+                <div id="tab-bilgi-@lastBackup.Id" class="tab-pane active" style="display: block;">
+                    <table class="machine-table" style="margin-top: 10px;">
+                        <tbody>
+                            <tr><td style="width: 40%; font-weight: bold;">Makine Adı / ID</td><td>@item.Name (ID: @item.Id)</td></tr>
+                            <tr><td style="font-weight: bold;">Yedek Adı</td><td>@lastBackup.FileName</td></tr>
+                            <tr><td style="font-weight: bold;">Başlangıç Tarihi</td><td>@lastBackup.BackupDate.ToString("dd.MM.yyyy HH:mm:ss")</td></tr>
+                            <tr><td style="font-weight: bold;">Geçen Süre</td><td>@(string.IsNullOrEmpty(lastBackup.Duration) ? "Bilinmiyor" : lastBackup.Duration)</td></tr>
+                            <tr><td style="font-weight: bold;">Dosya Boyutu</td><td>@lastBackup.FileSize MB</td></tr>
+                            <tr><td style="font-weight: bold;">İçerikteki Dosya Sayısı</td><td>@(lastBackup.FileCount == 0 ? "Hesaplanmadı" : $"{lastBackup.FileCount} adet")</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div id="tab-detay-@lastBackup.Id" class="tab-pane" style="display: none;">
+                    <div style="background: var(--bg-color); padding: 15px; border-radius: 6px; border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
+                        <div>
+                            <strong style="font-size: 1.1rem; color: var(--text-color);">Hata Sayısı:</strong><br />
+                            <small style="color: #6c757d;">Yedekleme sırasında okunamayan dosyalar.</small>
+                        </div>
+                        <div>
+                            @if (lastBackup.ErrorCount > 0)
+                            {
+                                <a href="/Logs/Errors?backupId=@lastBackup.Id" class="btn-custom btn-danger-custom" style="text-decoration: none; font-weight: bold;">@lastBackup.ErrorCount Hata Bulundu</a>
+                            }
+                            else
+                            {
+                                <span class="badge-custom badge-active" style="background-color: #198754; font-size: 1rem; padding: 10px;">0 Hata</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-log-@lastBackup.Id" class="tab-pane" style="display: none;">
+                    <div style="background: #1e1e1e; color: #00ff00; padding: 15px; border-radius: 6px; height: 300px; overflow-y: auto; font-family: monospace; font-size: 0.9rem;">
+                        @(string.IsNullOrEmpty(lastBackup.Logs) ? "Bu işlemine ait log bulunmamaktadır." : lastBackup.Logs)
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}

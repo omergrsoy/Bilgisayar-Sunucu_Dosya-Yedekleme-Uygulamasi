@@ -134,6 +134,7 @@ namespace BackupSystem.Server.Controllers
         [HttpPost("upload-chunk")]
         [DisableRequestSizeLimit]
         [RequestFormLimits(ValueLengthLimit = int.MaxValue, MultipartBodyLengthLimit = long.MaxValue)]
+
         public async Task<IActionResult> UploadChunk(
             [FromForm] int machineId,
             [FromForm] string backupType,
@@ -171,7 +172,7 @@ namespace BackupSystem.Server.Controllers
                 }
 
                 DateTime completedDate = DateTime.Now;
-                TimeSpan duration = DateTime.Now - start;
+                TimeSpan duration = completedDate - start;
                 string durationStr = $"{(int)duration.TotalHours:D2}s {duration.Minutes:D2}dk {duration.Seconds:D2}sn";
                 var backupRecord = new BackupRecord
                 {
