@@ -1,7 +1,6 @@
 ﻿@model BackupSystem.Server.Models.Machine
 
 @{
-    // Yedekleme İstatistikleri Hesaplaması
     var sonYedek = Model.Backups?.OrderByDescending(b => b.BackupDate).FirstOrDefault();
     var sonTamYedek = Model.Backups?.Where(b => b.BackupType == "Tam").OrderByDescending(b => b.BackupDate).FirstOrDefault();
 
@@ -21,13 +20,14 @@
     }
 }
 
-<!-- 1. YEDEKLEME MODALI -->
 <div id="modal-yedekle-@Model.Id" class="custom-modal">
     <div class="modal-content" style="width: 500px; text-align: left;">
-        <h3 style="margin-top:0; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">Yedekleme Başlat (@Model.Name)</h3>
+        <div class="modal-header">
+            <h3 style="margin: 0; color: var(--text-color);">Yedekleme Başlat (@Model.Name)</h3>
+            <button type="button" class="close-btn" onclick="closeModal('modal-yedekle-@Model.Id')">&times;</button>
+        </div>
 
         <div style="display: flex; flex-direction: column; gap: 15px; margin-top: 15px;">
-            <!-- TAM YEDEK -->
             <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-color); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color);">
                 <div>
                     <strong style="color: #0d6efd;">Tam Yedek (Full)</strong><br />
@@ -36,7 +36,6 @@
                 <a asp-action="RequestBackup" asp-route-id="@Model.Id" asp-route-type="Tam" class="btn-custom btn-sm-custom btn-primary-custom">Başlat</a>
             </div>
 
-            <!-- ARTIMLI YEDEK -->
             <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-color); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color);">
                 <div>
                     <strong style="color: #198754;">Artımlı (Incremental)</strong><br />
@@ -45,7 +44,6 @@
                 <a asp-action="RequestBackup" asp-route-id="@Model.Id" asp-route-type="Artımlı" class="btn-custom btn-sm-custom btn-success-custom">Başlat</a>
             </div>
 
-            <!-- FARK YEDEĞİ -->
             <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-color); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color);">
                 <div>
                     <strong style="color: #ffc107;">Fark Yedeği (Differential)</strong><br />
@@ -55,6 +53,6 @@
             </div>
         </div>
 
-        <button class="btn-custom btn-secondary-custom" style="margin-top: 20px; width: 100%;" onclick="closeModal('modal-yedekle-@Model.Id')">İptal</button>
+        <button type="button" class="btn-custom btn-secondary-custom" style="margin-top: 20px; width: 100%;" onclick="closeModal('modal-yedekle-@Model.Id')">İptal</button>
     </div>
 </div>

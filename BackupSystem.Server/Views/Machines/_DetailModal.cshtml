@@ -1,21 +1,20 @@
 ﻿@model BackupSystem.Server.Models.Machine
 
-<!-- 2. DETAY MODALI (SEKMELİ YAPI) -->
 <div id="modal-detay-@Model.Id" class="custom-modal">
     <div class="modal-content">
         <div class="modal-header">
-            <h3>@Model.Name - Detaylar</h3>
-            <button class="close-btn" onclick="closeModal('modal-detay-@Model.Id')">&times;</button>
+            <h3 style="margin: 0; color: var(--text-color);">🖥️ @Model.Name - Detaylar</h3>
+            <button type="button" class="close-btn" onclick="closeModal('modal-detay-@Model.Id')">&times;</button>
         </div>
 
         <div class="modal-tabs">
-            <button class="tab-btn active" onclick="switchTab(event, 'tab-gecmis-@Model.Id')">📦 Geçmiş Yedekler</button>
-            <button class="tab-btn" onclick="switchTab(event, 'tab-yeni-@Model.Id')">➕ Yeni Yedek Planı</button>
-            <button class="tab-btn" onclick="switchTab(event, 'tab-ayarlar-@Model.Id')">⚙️ Makine Ayarları</button>
+            <button type="button" class="tab-btn active" onclick="switchTab(event, 'tab-gecmis-@Model.Id')">📦 Geçmiş Yedekler</button>
+            <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-yeni-@Model.Id')">➕ Yeni Yedek Planı</button>
+            <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-ayarlar-@Model.Id')">⚙️ Makine Ayarları</button>
         </div>
 
-        <!-- GEÇMİŞ YEDEKLER SEKME İÇERİĞİ -->
-        <div id="tab-gecmis-@Model.Id" class="tab-pane" style="display: block;">
+        <!-- 1. GEÇMİŞ YEDEKLER SEKME İÇERİĞİ -->
+        <div id="tab-gecmis-@Model.Id" class="tab-pane active" style="display: block;">
             <table class="machine-table">
                 <thead>
                     <tr>
@@ -51,7 +50,7 @@
             </table>
         </div>
 
-        <!-- YENİ YEDEK PLANI SEKME İÇERİĞİ -->
+        <!-- 2. YENİ YEDEK PLANI SEKME İÇERİĞİ -->
         <div id="tab-yeni-@Model.Id" class="tab-pane" style="display: none;">
             <form asp-action="Edit" method="post">
                 <input type="hidden" name="Id" value="@Model.Id" />
@@ -66,17 +65,17 @@
                 <input type="hidden" name="IsActive" value="@(Model.IsActive ? "true" : "false")" />
 
                 <div class="form-group" style="margin-top: 15px;">
-                    <label class="form-label">Zamanlanmış Günlük Yedek Saati</label>
+                    <label class="form-label" style="font-size: 1.1rem; color: #0d6efd;">Zamanlanmış Günlük Yedek Saati</label>
+                    <p style="color: #6c757d; margin-bottom: 15px;">Seçtiğiniz saat geldiğinde, bu makine her gün otomatik olarak yedeklemeye başlayacaktır.</p>
                     <div style="display: flex; gap: 10px; align-items: flex-start;">
-                        <input type="time" name="DailyBackupTime" value="@Model.DailyBackupTime" class="form-input" style="max-width: 200px;" />
+                        <input type="time" name="DailyBackupTime" value="@Model.DailyBackupTime" class="form-input" style="max-width: 200px;" required />
                         <button type="submit" class="btn-custom btn-primary-custom">Planı Kaydet</button>
                     </div>
-                    <small style="color: #6c757d; display: block; margin-top: 8px;">Seçtiğiniz saat geldiğinde makine otomatik olarak yedeklemeye başlayacaktır.</small>
                 </div>
             </form>
         </div>
 
-        <!-- MAKİNE AYARLARI SEKME İÇERİĞİ -->
+        <!-- 3. MAKİNE AYARLARI SEKME İÇERİĞİ -->
         <div id="tab-ayarlar-@Model.Id" class="tab-pane" style="display: none;">
             <form asp-action="Edit" method="post">
                 <input type="hidden" name="Id" value="@Model.Id" />
@@ -117,45 +116,41 @@
                     </div>
                 </div>
 
-                <!-- DİNAMİK KOTA BURAYA TAŞINDI -->
                 <div class="form-group" style="margin-top: 15px;">
                     <label class="form-label">Yedekleme İçin Ayrılan Kota (GB)</label>
                     <div style="display: flex; gap: 10px; align-items: center;">
-                        <input type="number" name="TotalStorageGB" value="@Model.TotalStorageGB" class="form-input" min="1" max="@(ViewBag.FreeSpaceGB + Model.TotalStorageGB)" style="max-width:150px;" required />
+                        <input type="number" name="TotalStorageGB" value="@Model.TotalStorageGB" class="form-input" min="1" max="9999" style="max-width:150px;" required />
                         <span style="font-weight:bold; color: var(--text-color);">GB</span>
                     </div>
-                    <small style="color: #6c757d;">Sunucunuzdaki kullanılabilir boş alan: <strong style="color: #0d6efd;">@ViewBag.FreeSpaceGB GB</strong>.</small>
                 </div>
 
                 <div style="display: flex; gap: 15px; margin-top: 15px;">
-                    <!-- DİNAMİK CHECKBOX'LI UZANTILAR -->
-                    <div style="display: flex; gap: 15px;">
-                        <div class="form-group" style="flex: 1;">
-                            <label class="form-label">Hariç Tutulacak Uzantılar</label>
+                    <div class="form-group" style="flex: 1;">
+                        <label class="form-label">Hariç Tutulacak Uzantılar</label>
+                        <input type="hidden" name="ExcludedExtensions" id="ext-hidden-@Model.Id" value="@Model.ExcludedExtensions" />
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-color);">
                             @{
-                                // Veritabanından gelen veriyi kontrol edip seçili hale getirmek için diziye çeviriyoruz
-                                var extList = Model.ExcludedExtensions?.Split(',').Select(e => e.Trim()).ToList() ?? new List<string>();
-                            }
-                            <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 5px;">
-                                @foreach (var ext in new[] { ".tmp", ".log", ".mp4", ".iso", ".exe", ".bak" })
+                                var exts = (Model.ExcludedExtensions ?? "").Split(',').Select(e => e.Trim()).ToList();
+                                string[] allExts = { ".tmp", ".log", ".bak", ".old", ".iso", ".exe", ".dll", ".sys", ".mp4", ".zip" };
+                                foreach (var ext in allExts)
                                 {
-                                    <label style="cursor: pointer;">
-                                        <input type="checkbox" value="@ext" checked="@(extList.Contains(ext) ? "checked" : null)" onchange="updateExtensions('ExcludedExtensions-@Model.Id', this)" /> @ext
+                                    <label style="cursor:pointer; display:flex; align-items:center; gap:5px; color: var(--text-color);">
+                                        <input type="checkbox" value="@ext" @(exts.Contains(ext) ? "checked" : "") onchange="updateExtensions('ext-hidden-@Model.Id', this)" /> @ext
                                     </label>
                                 }
-                            </div>
-                            <input type="hidden" name="ExcludedExtensions" id="ExcludedExtensions-@Model.Id" value="@Model.ExcludedExtensions" />
-                        </div>
-
-                        <div class="form-group" style="flex: 1;">
-                            <label class="form-label">Hariç Tutulacak Klasörler</label>
-                            <div style="display: flex; gap: 5px;">
-                                <input type="text" name="ExcludedFolders" id="ExcludedFolders-@Model.Id" value="@Model.ExcludedFolders" class="form-input" style="flex: 1;" placeholder="Örn: node_modules" />
-                                <!-- YALNIZCA KENDİ HEDEF DİZİNİ İÇİNDE GEZİNMESİ İÇİN: -->
-                                <button type="button" class="btn-custom btn-secondary-custom" onclick="openSubFolderPicker('ExcludedFolders-@Model.Id', 'target-dir-@Model.Id')">Gözat</button>
-                            </div>
+                            }
                         </div>
                     </div>
+
+                    <div class="form-group" style="flex: 1;">
+                        <label class="form-label">Hariç Tutulacak Alt Klasörler</label>
+                        <div style="display: flex; gap: 5px;">
+                            <input type="text" name="ExcludedFolders" id="excluded-dir-@Model.Id" value="@Model.ExcludedFolders" class="form-input" style="flex: 1;" placeholder="Örn: node_modules" />
+                            <button type="button" class="btn-custom btn-secondary-custom" onclick="openSubFolderPicker('excluded-dir-@Model.Id', 'target-dir-@Model.Id')">Alt Klasör Seç</button>
+                        </div>
+                        <small style="color: #6c757d;">Virgülle ayırarak çoğaltılabilir.</small>
+                    </div>
+                </div>
 
                 <div class="form-group" style="display: flex; align-items: center; gap: 10px; margin-top: 10px;">
                     <label class="form-label" style="margin: 0;">Makine Aktif Mi?</label>
