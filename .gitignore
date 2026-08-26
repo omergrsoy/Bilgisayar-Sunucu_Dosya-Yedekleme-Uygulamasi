@@ -401,3 +401,4 @@ FodyWeavers.xsd
 /BackupSystem.Server/Migrations/20260819064621_AddIdentitySecurity.cs
 /BackupSystem.Server/Migrations/20260818182224_AddExcludedFolders.cs
 /BackupSystem.Server/Migrations/20260818171150_AddExcludedExtensions.cs
+/BackupSystem.Agent/Properties/launchSettings.json
