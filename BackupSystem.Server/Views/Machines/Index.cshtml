@@ -65,9 +65,14 @@
             {
                 // Çevrimiçi/Çevrimdışı Hesaplaması
                 var timeSpan = DateTime.Now - item.LastHeartbeat;
-                int hours = (int)timeSpan.TotalHours;
+                int days = timeSpan.Days;
+                int hours = timeSpan.Hours;
                 int minutes = timeSpan.Minutes;
                 bool isOnline = item.IsActive && timeSpan.TotalMinutes <= 5;
+
+                string offlineDuration = days > 0
+                    ? $"{days} gün {hours} saat {minutes} dk"
+                    : $"{hours} saat {minutes} dk";
 
                 double storagePercent = item.TotalStorageGB > 0 ? (item.UsedStorageGB / item.TotalStorageGB) * 100 : 0;
                 int barWidth = (int)storagePercent;
@@ -109,11 +114,11 @@
                     <td>
                         @if (isOnline)
                         {
-                            <span class="badge-custom badge-active">Çevrimiçi (@hours saat @minutes dk)</span>
+                            <span class="badge-custom badge-active">Çevrimiçi</span>
                         }
                         else
                         {
-                            <span class="badge-custom badge-passive">Çevrimdışı (@hours saat @minutes dk)</span>
+                            <span class="badge-custom badge-passive">Çevrimdışı (@offlineDuration)</span>
                         }
                     </td>
 

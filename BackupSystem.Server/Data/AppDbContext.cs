@@ -16,6 +16,7 @@ namespace BackupSystem.Server.Data
         public DbSet<BackupRecord> Backups { get; set; }
         public DbSet<SystemLog> SystemLogs { get; set; }
         public DbSet<SystemSetting> SystemSettings { get; set; }
+        public DbSet<SmtpSetting> SmtpSettings { get; set; }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

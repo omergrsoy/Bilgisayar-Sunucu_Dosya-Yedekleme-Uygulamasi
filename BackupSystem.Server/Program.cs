@@ -34,6 +34,7 @@ builder.Services.AddControllersWithViews().AddRazorRuntimeCompilation();
 builder.Services.AddHostedService<BackupCleanupService>();
 builder.Services.AddSingleton<NotificationService>();
 builder.Services.AddSingleton<FtpUploadService>();
+builder.Services.AddHostedService<BackupSystem.Server.Services.MachineMonitorService>();
 
 var app = builder.Build();
 

@@ -84,6 +84,10 @@ namespace BackupSystem.Server.Controllers
             ViewBag.OsFilter = osFilter;
             ViewBag.StatusFilter = statusFilter;
             ViewBag.UserDict = userDict;
+            ViewBag.SystemLogs = await _context.SystemLogs
+                .Where(l => l.LogLevel == "Error" || l.LogLevel == "Warning")
+                .OrderByDescending(l => l.LogDate)
+                .ToListAsync();
 
             return View(machines);
         }

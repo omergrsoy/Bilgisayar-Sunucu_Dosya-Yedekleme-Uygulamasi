@@ -10,6 +10,7 @@
         <div class="modal-tabs">
             <button type="button" class="tab-btn active" onclick="switchTab(event, 'tab-gecmis-@Model.Id')">📦 Geçmiş Yedekler</button>
             <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-yeni-@Model.Id')">➕ Yeni Yedek Planı</button>
+            <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-hatalar-@Model.Id')">🚨 Hata Kayıtları</button>
             <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-ayarlar-@Model.Id')">⚙️ Makine Ayarları</button>
         </div>
 
@@ -154,5 +155,57 @@
                 <button type="submit" class="btn-custom btn-success-custom" style="width: 100%; margin-top: 15px;">Makine Ayarlarını Güncelle</button>
             </form>
         </div>
+
+        <!-- 4. YENİ: HATA KAYITLARI SEKME İÇERİĞİ -->
+        <div id="tab-hatalar-@Model.Id" class="tab-pane" style="display: none;">
+            <table class="machine-table">
+                <thead>
+                    <tr>
+                        <th style="width: 150px;">Tarih</th>
+                        <th style="width: 100px;">Seviye</th>
+                        <th>Hata Mesajı</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @{
+                        var sysLogs = ViewBag.SystemLogs as List<BackupSystem.Server.Models.SystemLog>;
+                        // Bu makineye ait en güncel 10 hatayı getir
+                        var machineErrors = sysLogs?.Where(l => l.MachineName == Model.Name).Take(10).ToList();
+                    }
+
+                    @if (machineErrors != null && machineErrors.Any())
+                    {
+                        foreach (var err in machineErrors)
+                        {
+                            <tr>
+                                <td>@err.LogDate.ToString("dd.MM.yyyy HH:mm")</td>
+                                <td>
+                                    @if (err.LogLevel == "Error")
+                                    {
+                                        <span class="badge-custom badge-passive">Kritik</span>
+                                    }
+                                    else
+                                    {
+
+                                        <span class="badge-custom badge-warning" style="background-color: #fd7e14;">Uyarı</span>
+                                    }
+                                </td>
+                                <td style="color: #dc3545; font-size: 0.9rem; font-weight: bold;">@err.Message</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="3" style="text-align:center; color: #6c757d;">Bu makineye ait hata kaydı bulunmamaktadır.</td></tr>
+                    }
+                </tbody>
+            </table>
+
+            @if (machineErrors != null && machineErrors.Any())
+            {
+                <a href="/Logs/Errors?searchMachine=@Model.Name" class="btn-custom btn-secondary-custom" style="display: block; text-align: center; margin-top: 15px; text-decoration: none;">Tüm Hataları Detaylı İncele</a>
+            }
+        </div>
+
     </div>
 </div>

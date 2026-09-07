@@ -117,12 +117,19 @@ namespace BackupSystem.Server.Controllers
             ViewBag.StartDate = startDate?.ToString("yyyy-MM-dd");
             ViewBag.EndDate = endDate?.ToString("yyyy-MM-dd");
 
+            var allMachines = await _context.Machines.Include(m => m.Backups).ToListAsync();
+            var machineMap = new Dictionary<string, Machine>();
+            foreach (var m in allMachines) { machineMap[m.Name] = m; }
+            ViewBag.MachineMap = machineMap;
+
+            ViewBag.SmtpSettings = await _context.SmtpSettings.FirstOrDefaultAsync() ?? new SmtpSetting();
+
             // Modalları sayfada basabilmek için ilgili makineleri View'a taşıyoruz
             var errorLogs = await query.OrderByDescending(l => l.LogDate).ToListAsync();
             var machineNames = errorLogs.Select(e => e.MachineName).Distinct().ToList();
             ViewBag.RelatedMachines = await _context.Machines.Include(m => m.Backups).Where(m => machineNames.Contains(m.Name)).ToListAsync();
 
-            return View(errorLogs);
+            return View(await query.OrderByDescending(l => l.LogDate).ToListAsync());
         }
 
         // SMTP AYARLARINI KAYDETME (Hata Merkezindeki Ayarlar Sekmesinden Tetiklenir)
@@ -165,6 +172,28 @@ namespace BackupSystem.Server.Controllers
                 await _context.SaveChangesAsync();
                 TempData["Message"] = $"{testErrors.Count} adet Test-PC hatası sistemden temizlendi.";
             }
+            return RedirectToAction("Errors");
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> SaveSmtpSettings(SmtpSetting model)
+        {
+            var settings = await _context.SmtpSettings.FirstOrDefaultAsync();
+            if (settings == null) _context.SmtpSettings.Add(model);
+            else
+            {
+                settings.SmtpServer = model.SmtpServer;
+                settings.Port = model.Port;
+                settings.SenderEmail = model.SenderEmail;
+                settings.SenderPassword = model.SenderPassword; // Gmail'de Uygulama Şifresi olmalı!
+                settings.ReceiverEmail = model.ReceiverEmail;
+                settings.EnableSsl = model.EnableSsl;
+                settings.OfflineThresholdMinutes = model.OfflineThresholdMinutes;
+                settings.EnableEmailAlerts = model.EnableEmailAlerts;
+                _context.SmtpSettings.Update(settings);
+            }
+            await _context.SaveChangesAsync();
+            TempData["Message"] = "Uyarı ve SMTP ayarları başarıyla kaydedildi.";
             return RedirectToAction("Errors");
         }
 

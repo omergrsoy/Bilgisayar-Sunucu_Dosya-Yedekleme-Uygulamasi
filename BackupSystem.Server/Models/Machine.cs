@@ -19,6 +19,7 @@ namespace BackupSystem.Server.Models
         public string? ExcludedFolders { get; set; }
         public DateTime? LastScheduledBackupDate { get; set; }
         public ICollection<BackupRecord>? Backups { get; set; }
+        public bool IsOfflineAlertSent { get; set; } = false;
         public string? UserId { get; set; }
         public double TotalStorageGB { get; set; }
         public double UsedStorageGB { get; set; } = 0;
