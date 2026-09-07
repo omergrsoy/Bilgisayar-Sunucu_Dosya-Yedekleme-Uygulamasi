@@ -1,50 +1,193 @@
 ﻿@model IEnumerable<BackupSystem.Server.Models.SystemLog>
 @{
     ViewData["Title"] = "Log Kayıtları";
+    var map = ViewBag.MachineUserMap as Dictionary<string, (string Username, string UserId, int MachineId, BackupSystem.Server.Models.Machine MachineObj)>;
 }
 
 <div class="machine-container">
-    <div class="machine-header">
-        <h2>📋 Log Kayıtları</h2>
-        <small style="color: #6c757d;">(Sadece Yönetici Yetkisine Sahip Kullanıcılar Görebilir)</small>
+    <h2>📜 Sistem Log Kayıtları</h2>
+
+    <!-- GELİŞMİŞ FİLTRE ÇUBUĞU -->
+    <div style="background: var(--card-bg); padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--border-color);">
+        <form asp-action="Index" method="get" style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <input type="text" name="searchMachine" placeholder="Makine Adı" class="form-input" style="flex:1;" />
+            <input type="text" name="searchUser" placeholder="Kullanıcı Adı" class="form-input" style="flex:1;" />
+            <input type="text" name="searchMsg" placeholder="Mesaj İçeriği" class="form-input" style="flex:1;" />
+            <input type="datetime-local" name="start" class="form-input" />
+            <input type="datetime-local" name="end" class="form-input" />
+            <button type="submit" class="btn-custom btn-secondary-custom">Filtrele</button>
+        </form>
     </div>
 
+    <!-- SEVİYE SÜTUNU KALDIRILMIŞ ANA TABLO -->
     <table class="machine-table">
         <thead>
             <tr>
                 <th>Tarih</th>
-                <th>Seviye</th>
-                <th>Makine</th>
-                <th>Mesaj</th>
-                <th>Detay</th>
+                <th>Makine Adı</th>
+                <th>Kullanıcı Adı</th>
+                <th style="text-align: center;">İşlemler</th>
             </tr>
         </thead>
         <tbody>
-            @foreach (var log in Model)
+            @if (!Model.Any())
             {
-                <tr>
-                    <td>@log.LogDate.ToString("dd.MM.yyyy HH:mm:ss")</td>
-                    <td>
-                        @if (log.LogLevel == "Error")
-                        {
-                            <span class="badge-custom badge-passive">HATA</span>
-                        }
-                        else if (log.LogLevel == "Warning")
-                        {
+                <tr><td colspan="4" style="text-align: center; color: #6c757d;">Kayıt bulunamadı.</td></tr>
+            }
+            else
+            {
+                @foreach (var log in Model)
+                {
+                    string owner = map != null && map.ContainsKey(log.MachineName) ? map[log.MachineName].Username : "Sistem";
+                    string userId = map != null && map.ContainsKey(log.MachineName) ? map[log.MachineName].UserId : "";
+                    int machineId = map != null && map.ContainsKey(log.MachineName) ? map[log.MachineName].MachineId : 0;
 
-                            <span class="badge-custom badge-warning">UYARI</span>
-                        }
-                        else
-                        {
+                    <tr>
+                        <td>@log.LogDate.ToString("dd.MM.yyyy HH:mm")</td>
 
-                            <span class="badge-custom badge-active">BİLGİ</span>
-                        }
-                    </td>
-                    <td>@log.MachineName</td>
-                    <td>@log.Message</td>
-                    <td style="font-family: monospace; font-size: 0.8rem; color: #dc3545;">@log.Details</td>
-                </tr>
+                        <!-- DOĞRUDAN MAKİNE MODALINI AÇAN LİNK -->
+                        <td>
+                            <a href="javascript:void(0);" onclick="openModal('modal-detay-@machineId')" style="color: #0d6efd; font-weight:bold; text-decoration: none;">@log.MachineName</a>
+                        </td>
+
+                        <!-- DOĞRUDAN KULLANICI MODALINI AÇAN LİNK -->
+                        <td>
+                            <a href="javascript:void(0);" onclick="openModal('userDetay-@userId')" style="color: #198754; font-weight:bold; text-decoration: none;">@owner</a>
+                        </td>
+
+                        <td style="text-align: center;">
+                            <button onclick="openModal('log-detay-@log.Id')" class="btn-custom btn-sm-custom btn-secondary-custom">Detay</button>
+                        </td>
+                    </tr>
+
+                    <!-- SADELEŞTİRİLMİŞ LOG DETAY MODALI (Sadece Log Mesajı Var) -->
+                    <div id="log-detay-@log.Id" class="custom-modal">
+                        <div class="modal-content" style="width: 500px;">
+                            <div class="modal-header">
+                                <h3>📝 Log Detayı</h3>
+                                <button class="close-btn" onclick="closeModal('log-detay-@log.Id')">&times;</button>
+                            </div>
+
+                            <div style="background: #1e1e1e; color: #00ff00; padding: 15px; border-radius: 6px; font-family: monospace;">
+                                [@log.LogDate.ToString("g")] - @log.Message <br /><br />
+                                @if (!string.IsNullOrEmpty(log.Details))
+                                {
+                                    <span style="color:#aaa;">Ek Detay: @log.Details</span>
+                                }
+                            </div>
+
+                            <button class="btn-custom btn-secondary-custom" style="width: 100%; margin-top: 15px;" onclick="closeModal('log-detay-@log.Id')">Kapat</button>
+                        </div>
+                    </div>
+                }
             }
         </tbody>
     </table>
 </div>
+
+<!-- ========================================== -->
+<!-- SAYFANIN ÇÖKMESİNİ ENGELLEYEN ARKA PLAN MODALLARI -->
+<!-- ========================================== -->
+@if (map != null)
+{
+    var uniqueMachines = map.Values.Select(v => v.MachineObj).Where(m => m != null).Distinct().ToList();
+    var uniqueUsers = map.Values.Where(v => !string.IsNullOrEmpty(v.UserId)).Select(v => new { v.UserId, v.Username }).Distinct().ToList();
+
+    foreach (var mac in uniqueMachines)
+    {
+        @await Html.PartialAsync("~/Views/Machines/_DetailModal.cshtml", mac)
+        @await Html.PartialAsync("~/Views/Machines/_BackupModal.cshtml", mac)
+    }
+
+    @if (ViewBag.UserDetails != null)
+    {
+        var userDetails = ViewBag.UserDetails as List<BackupSystem.Server.ViewModels.UserListViewModel>;
+        foreach (var u in userDetails)
+        {
+            <div id="userDetay-@u.Id" class="custom-modal">
+                <div class="modal-content" style="width: 700px;">
+                    <div class="modal-header">
+                        <h3 style="margin:0;">👤 Kullanıcı Detayları - @u.UserName</h3>
+                        <button class="close-btn" onclick="closeModal('userDetay-@u.Id')">&times;</button>
+                    </div>
+
+                    <div class="modal-tabs">
+                        <button class="tab-btn active" onclick="switchTab(event, 'tab-userbilgi-@u.Id')">ℹ️ Kimlik Bilgileri</button>
+                        <button class="tab-btn" onclick="switchTab(event, 'tab-usermakine-@u.Id')">💻 Sahip Olduğu Makineler</button>
+                    </div>
+
+                    <!-- 1. KİMLİK BİLGİLERİ SEKMESİ -->
+                    <div id="tab-userbilgi-@u.Id" class="tab-pane" style="display: block;">
+                        <table class="machine-table" style="margin-top: 10px;">
+                            <tbody>
+                                <tr><td style="width: 40%; font-weight: bold;">Kullanıcı ID</td><td style="font-size: 0.85rem; color: #6c757d;">@u.Id</td></tr>
+                                <tr><td style="font-weight: bold;">E-Posta Adresi</td><td>@u.Email</td></tr>
+                                <tr>
+                                    <td style="font-weight: bold;">E-Posta Onay Durumu</td>
+                                    <td>@(u.EmailConfirmed ? "✅ Onaylanmış" : "❌ Onay Bekliyor")</td>
+                                </tr>
+                                <tr>
+                                    <td style="font-weight: bold;">2FA (Güvenlik) Durumu</td>
+                                    <td>@(u.TwoFactorEnabled ? "✅ Aktif (Google Auth)" : "❌ Pasif")</td>
+                                </tr>
+                                <tr>
+                                    <td style="font-weight: bold;">Kullanıcı Rolü</td>
+                                    <td>
+                                        @if (u.Roles.Contains("Admin"))
+                                        {
+                                            <span class="badge-custom" style="background-color: #fd7e14;">👑 Admin</span>
+                                        }
+                                        else
+                                        {
+
+                                            <span class="badge-custom badge-active" style="background-color: #198754;">👤 Kullanıcı</span>
+                                        }
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- 2. SAHİP OLDUĞU MAKİNELER SEKMESİ -->
+                    <div id="tab-usermakine-@u.Id" class="tab-pane" style="display: none;">
+                        <table class="machine-table" style="margin-top: 10px;">
+                            <thead><tr><th>Makine Adı</th><th>İşletim Sistemi</th><th>Durum</th></tr></thead>
+                            <tbody>
+                                @if (u.Machines.Any())
+                                {
+                                    foreach (var mac in u.Machines)
+                                    {
+                                        var isOnline = mac.IsActive && (DateTime.Now - mac.LastHeartbeat).TotalMinutes <= 5;
+                                        <tr>
+                                            <td>
+                                                <a href="javascript:void(0);" onclick="openModal('modal-detay-@mac.Id')" style="color: #0d6efd; font-weight: bold; text-decoration: none;">
+                                                    🖥️ @mac.Name
+                                                </a>
+                                            </td>
+                                            <td>@mac.OSType</td>
+                                            <td>
+                                                @if (isOnline)
+                                                {
+                                                    <span class="badge-custom badge-active">Çevrimiçi</span>
+                                                }
+                                                else
+                                                {
+
+                                                    <span class="badge-custom badge-passive">Çevrimdışı</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr><td colspan="3" style="text-align: center;">Kullanıcıya ait kayıtlı makine yok.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+}

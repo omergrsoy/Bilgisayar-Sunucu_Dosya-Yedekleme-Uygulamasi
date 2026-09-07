@@ -1,6 +1,7 @@
 ﻿@model IEnumerable<BackupSystem.Server.Models.Machine>
 @{
     ViewData["Title"] = "Zamanlanmış Görevler";
+    var userDict = ViewBag.UserDict as Dictionary<string, (string Username, string Role)>;
 }
 
 <div class="machine-container">
@@ -8,10 +9,28 @@
         <h2>⏱️ Zamanlanmış Görevler</h2>
     </div>
 
+    <!-- GELİŞMİŞ FİLTRELEME ÇUBUĞU -->
+    <div style="background: var(--card-bg); padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--border-color);">
+        <form asp-action="Index" method="get" style="display: flex; gap: 15px; align-items: flex-end;">
+            <div style="flex: 2;">
+                <label class="form-label" style="font-size: 0.85rem;">Makine Adı</label>
+                <input type="text" name="searchMachine" value="@ViewBag.SearchMachine" class="form-input" placeholder="Arama yapın..." />
+            </div>
+            <div style="flex: 2;">
+                <label class="form-label" style="font-size: 0.85rem;">Kullanıcı Adı</label>
+                <input type="text" name="searchUser" value="@ViewBag.SearchUser" class="form-input" placeholder="Sahibine göre ara..." />
+            </div>
+            <div>
+                <button type="submit" class="btn-custom btn-secondary-custom">Filtrele</button>
+            </div>
+        </form>
+    </div>
+
     <table class="machine-table">
         <thead>
             <tr>
                 <th>Makine Adı</th>
+                <th>Kullanıcı Adı / Rolü</th>
                 <th>Çalışma Saati</th>
                 <th>Durum</th>
                 <th style="width: 180px; text-align:center;">İşlemler</th>
@@ -20,15 +39,38 @@
         <tbody>
             @foreach (var item in Model)
             {
+                // Sahip ve Rol bulma
+                string ownerUsername = "Bilinmiyor";
+                string ownerRole = "Kullanıcı";
+                if (item.UserId != null && userDict != null && userDict.ContainsKey(item.UserId))
+                {
+                    ownerUsername = userDict[item.UserId].Username;
+                    ownerRole = userDict[item.UserId].Role;
+                }
+
+                // Çevrimiçi/Çevrimdışı ve Süre Hesaplaması
                 var timeSpan = DateTime.Now - item.LastHeartbeat;
+                int hours = (int)timeSpan.TotalHours;
+                int minutes = timeSpan.Minutes;
                 bool isOnline = item.IsActive && timeSpan.TotalMinutes <= 5;
 
                 <tr>
                     <td>
-                        <!-- Makine adına tıklandığında "cihazDetay" (Makine Detayları) açılır -->
                         <a href="javascript:void(0);" onclick="openModal('modal-detay-@item.Id')" style="color: #0d6efd; font-weight: bold; text-decoration: none; font-size: 1.05rem;">
                             🖥️ @item.Name
                         </a>
+                    </td>
+                    <td>
+                        <strong>@ownerUsername</strong>
+                        @if (ownerRole == "Admin")
+                        {
+                            <span class="badge-custom" style="background-color: #fd7e14; margin-left: 5px;">👑 Admin</span>
+                        }
+                        else
+                        {
+
+                            <span class="badge-custom badge-active" style="background-color: #198754; margin-left: 5px;">👤 Kullanıcı</span>
+                        }
                     </td>
                     <td>
                         @if (!string.IsNullOrEmpty(item.DailyBackupTime))
@@ -43,12 +85,12 @@
                     <td>
                         @if (isOnline)
                         {
-                            <span class="badge-custom badge-active">Çevrimiçi</span>
+                            <span class="badge-custom badge-active">Çevrimiçi (@hours saat @minutes dk)</span>
                         }
                         else
                         {
 
-                            <span class="badge-custom badge-passive">Çevrimdışı</span>
+                            <span class="badge-custom badge-passive">Çevrimdışı (@hours saat @minutes dk)</span>
                         }
                     </td>
                     <td style="text-align:center;">

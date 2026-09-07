@@ -77,13 +77,27 @@ namespace BackupSystem.Server.Controllers
             int chunkCount = settings != null ? settings.ChunkCount : 100;
             int bandwidthLimit = settings != null ? settings.BandwidthLimit : 0;
             string bandwidthUnit = settings != null ? settings.BandwidthUnit : "mbps";
+            string bType = machine.RequestedBackupType ?? "Tam";
+            DateTime? refDate = null;
+
+            if (bType == "Artımlı")
+            {
+                refDate = _context.Backups.Where(b => b.MachineId == machine.Id && b.Status == "Başarılı").Max(b => (DateTime?)b.BackupDate);
+            }
+            // Fark: En son alınan TAM yedeği referans alır.
+            else if (bType == "Fark")
+            {
+                refDate = _context.Backups.Where(b => b.MachineId == machine.Id && b.Status == "Başarılı" && b.BackupType == "Tam").Max(b => (DateTime?)b.BackupDate);
+            }
 
             _context.SaveChanges();
             return Ok(new
             {
                 message = "Heartbeat alındı.",
+                lastHeartbeat = machine.LastHeartbeat,
                 forceBackup = shouldBackup,
-                backupType = backupType ?? "Artımlı",
+                backupType = bType,
+                lastBackupDate = refDate,
                 referenceDate = referenceDate,
                 excludedExtensions = machine.ExcludedExtensions,
                 excludedFolders = machine.ExcludedFolders,
@@ -172,8 +186,17 @@ namespace BackupSystem.Server.Controllers
                 }
 
                 DateTime completedDate = DateTime.Now;
-                TimeSpan duration = completedDate - start;
-                string durationStr = $"{(int)duration.TotalHours:D2}s {duration.Minutes:D2}dk {duration.Seconds:D2}sn";
+                TimeSpan duration = completedDate - backupDate;
+
+                // Milisaniye sürse bile en az 1 saniye olarak kabul et
+                int totalSecs = (int)duration.TotalSeconds < 1 ? 1 : (int)duration.TotalSeconds;
+
+                int hours = totalSecs / 3600;
+                int mins = (totalSecs % 3600) / 60;
+                int secs = totalSecs % 60;
+
+                // Formatı "s" (saniye) ile karışmasın diye "saat" olarak açıkça yazıyoruz
+                string durationStr = $"{hours:D2} saat {mins:D2} dk {secs:D2} sn";
                 var backupRecord = new BackupRecord
                 {
                     MachineId = machine.Id,
@@ -185,7 +208,8 @@ namespace BackupSystem.Server.Controllers
                     FileName = fileName,
                     FileSize = Math.Round(fileInfo.Length / 1024.0 / 1024.0, 2),
                     Status = "Başarılı",
-                    BackupType = backupType ?? "Tam"
+                    BackupType = backupType ?? "Tam",
+                    Logs = $"{fileName} yedeği {completedDate:g} itibariyle başarıyla tamamlandı. Toplam {fileCount} dosya sıkıştırılarak sisteme aktarıldı."
                 };
 
                 backupRecord.FileCount = fileCount;
@@ -198,18 +222,16 @@ namespace BackupSystem.Server.Controllers
                 var ftpService = HttpContext.RequestServices.GetRequiredService<FtpUploadService>();
                 _ = Task.Run(() => ftpService.UploadFileAsync(filePath, fileName));
 
-                return Ok(new { message = "Tüm parçalar birleştirildi ve yedek tamamlandı!" });
-
-                // --- E-POSTA BİLDİRİMİ TETİKLEME ---
-                var notifier = HttpContext.RequestServices.GetRequiredService<NotificationService>();
-
-                string successMessage = $"<h3>✅ Yedekleme Başarıyla Tamamlandı!</h3>" +
-                                        $"<b>Makine:</b> {machine.Name}<br>" +
-                                        $"<b>Yedek Tipi:</b> {backupType}<br>" +
-                                        $"<b>Dosya Boyutu:</b> {backupRecord.FileSize} MB<br>" +
-                                        $"<b>Tarih:</b> {DateTime.Now:dd.MM.yyyy HH:mm}";
-
-                await notifier.SendEmailNotificationAsync($"✅ Başarılı Yedek: {machine.Name}", successMessage);
+                var infoLog = new SystemLog
+                {
+                    LogDate = DateTime.Now,
+                    LogLevel = "Success",
+                    MachineName = machine.Name,
+                    Message = $"{fileName} yedeği başarıyla tamamlandı. ({fileCount} dosya sıkıştırıldı)",
+                    Details = "Otomatik Ajan (Agent) Bildirimi"
+                };
+                _context.SystemLogs.Add(infoLog);
+                await _context.SaveChangesAsync();
 
                 return Ok(new { message = "Tüm parçalar birleştirildi ve yedek tamamlandı!" });
             }

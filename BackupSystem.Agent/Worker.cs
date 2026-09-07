@@ -63,6 +63,7 @@ namespace BackupSystem.Agent
 
                     bool forceBackup = false;
                     string? backupType = "Tam";
+                    DateTime? lastBackupDate = null;
                     DateTime? referenceDate = null;
                     string? excludedExtensions = "";
                     string? excludedFolders = "";
@@ -85,8 +86,10 @@ namespace BackupSystem.Agent
                     if (root.TryGetProperty("backupType", out var typeProp) && typeProp.ValueKind != System.Text.Json.JsonValueKind.Null)
                         backupType = typeProp.GetString();
 
-                    if (root.TryGetProperty("referenceDate", out var dateProp) && dateProp.ValueKind != System.Text.Json.JsonValueKind.Null)
-                        referenceDate = dateProp.GetDateTime();
+                    if (root.TryGetProperty("lastBackupDate", out var dateProp) && dateProp.ValueKind != System.Text.Json.JsonValueKind.Null)
+                    {
+                        lastBackupDate = dateProp.GetDateTime();
+                    }
 
                     if (root.TryGetProperty("excludedExtensions", out var extProp) && extProp.ValueKind != System.Text.Json.JsonValueKind.Null)
                         excludedExtensions = extProp.GetString();
@@ -98,7 +101,7 @@ namespace BackupSystem.Agent
                     {
                         _logger.LogWarning($"⚠️ SUNUCUDAN [{backupType}] YEDEKLEME EMRİ ALINDI!");
                         // Metoda excludedExtensions'ı da parametre olarak gönderiyoruz
-                        await TakeBackupAndUploadAsync(serverUrl, machineId, backupType, referenceDate, excludedExtensions, excludedFolders, chunkCount, bandwidthLimit, bandwidthUnit, stoppingToken);
+                        await TakeBackupAndUploadAsync(serverUrl, machineId, backupType, lastBackupDate, excludedExtensions, excludedFolders, chunkCount, bandwidthLimit, bandwidthUnit, stoppingToken);
                     }
                 }
                 else
@@ -146,10 +149,16 @@ namespace BackupSystem.Agent
                     return false;
 
                 // Artımlı/Fark Yedek Tarih Kontrolü
-                if (referenceDate != null && fileInfo.LastWriteTime <= referenceDate)
-                    return false;
+                if (backupType == "Tam") return true;
 
-                // Tüm filtreleri başarıyla geçerse yedeğe dahil et.
+                // Artımlı/Fark için Tarih Kontrolü (2 Saniye tolerans payı ile)
+                if (referenceDate != null)
+                {
+                    var safeDate = referenceDate.Value.AddSeconds(-2);
+                    if (fileInfo.LastWriteTime <= safeDate && fileInfo.CreationTime <= safeDate)
+                        return false;
+                }
+
                 return true;
             }).ToList();
 

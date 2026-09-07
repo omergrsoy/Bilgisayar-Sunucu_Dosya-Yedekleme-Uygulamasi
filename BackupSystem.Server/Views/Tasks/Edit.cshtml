@@ -1,0 +1,103 @@
+﻿@model BackupSystem.Server.Models.Machine
+@{
+    ViewData["Title"] = "Görev Düzenle (Makine Ayarları)";
+}
+
+<div class="machine-container">
+    <h2>⏱️ Görev ve Makine Ayarlarını Düzenle</h2>
+    <hr />
+
+    <div class="machine-form-wrapper">
+        <form asp-action="Edit" method="post">
+            <input type="hidden" asp-for="Id" />
+            <input type="hidden" asp-for="LastHeartbeat" />
+            <input type="hidden" asp-for="UserId" />
+
+            <div asp-validation-summary="All" style="color: red; margin-bottom: 15px; font-weight: bold;"></div>
+
+            <div class="form-group">
+                <label class="form-label">Makine Adı</label>
+                <input asp-for="Name" class="form-input" required />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">IP Adresi</label>
+                <input asp-for="IpAddress" class="form-input" required />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">İşletim Sistemi</label>
+                <select asp-for="OSType" class="form-input">
+                    <option value="Windows">Windows</option>
+                    <option value="Linux">Linux</option>
+                    <option value="Ubuntu">Ubuntu</option>
+                    <option value="Kali Linux">Kali Linux</option>
+                    <option value="Pardus">Pardus</option>
+                    <option value="macOS">macOS</option>
+                    <option value="iOS">iOS</option>
+                    <option value="Android">Android</option>
+                </select>
+            </div>
+
+            <div class="form-group" style="flex: 1;">
+                <label class="form-label">Yedeklenecek Hedef Dizin (Tam Yol)</label>
+                <div style="display: flex; gap: 5px;">
+                    <input asp-for="TargetDirectory" id="target-dir-edit" class="form-input" style="flex: 1;" placeholder="Örn: C:\Projeler" required />
+                    <!-- Global Layout içerisindeki Gözat fonksiyonunu çağırır -->
+                    <button type="button" class="btn-custom btn-secondary-custom" onclick="openFolderPicker('target-dir-edit')">📂 Gözat</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" style="color: #6f42c1; font-weight: bold;">Zamanlanmış Günlük Yedek Saati</label>
+                <input asp-for="DailyBackupTime" type="time" class="form-input" style="font-size: 1.2rem; max-width: 200px;" />
+                <small style="color: #6c757d;">Her gün bu saatte otomatik yedekleme başlatılır. İptal etmek için boş bırakın.</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Yedekleme İçin Ayrılan Kota (GB)</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="number" name="TotalStorageGB" value="@Model.TotalStorageGB" class="form-input" min="1" max="@(ViewBag.FreeSpaceGB + Model.TotalStorageGB)" required />
+                    <span style="font-weight:bold; color: var(--text-color);">GB</span>
+                </div>
+                <small style="color: #6c757d;">Sunucunuzdaki kullanılabilir boş alan: <strong style="color: #0d6efd;">@ViewBag.FreeSpaceGB GB</strong>.</small>
+            </div>
+
+            <div class="form-group" style="margin-top: 15px;">
+                <label class="form-label">Hariç Tutulacak Uzantılar</label>
+                <input type="hidden" asp-for="ExcludedExtensions" id="ext-hidden-edit" />
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-color);">
+                    @{
+                        var extsEdit = (Model?.ExcludedExtensions ?? "").Split(',').Select(e => e.Trim()).ToList();
+                        string[] allExtsEdit = { ".tmp", ".log", ".bak", ".old", ".iso", ".exe", ".dll", ".sys", ".mp4", ".zip" };
+                        foreach (var ext in allExtsEdit)
+                        {
+                            <label style="cursor:pointer; display:flex; align-items:center; gap:5px; color: var(--text-color);">
+                                <input type="checkbox" value="@ext" @(extsEdit.Contains(ext) ? "checked" : "") onchange="updateExtensions('ext-hidden-edit', this)" /> @ext
+                            </label>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-top: 15px;">
+                <label class="form-label">Hariç Tutulacak Alt Klasörler</label>
+                <div style="display: flex; gap: 5px;">
+                    <input asp-for="ExcludedFolders" id="excluded-dir-edit" class="form-input" placeholder="Örn: node_modules" />
+                    <button type="button" class="btn-custom btn-secondary-custom" onclick="openSubFolderPicker('excluded-dir-edit', 'target-dir-edit')">Alt Klasör Seç</button>
+                </div>
+            </div>
+
+            <div class="form-check-group">
+                <input asp-for="IsActive" type="checkbox" class="form-check-input" />
+                <label class="form-label" style="margin-bottom: 0;">Makine Aktif Mi?</label>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+                <button type="submit" class="btn-custom btn-primary-custom">Görev Ayarlarını Güncelle</button>
+                <a asp-action="Index" class="btn-custom btn-secondary-custom">Listeye Dön</a>
+            </div>
+
+        </form>
+    </div>
+</div>

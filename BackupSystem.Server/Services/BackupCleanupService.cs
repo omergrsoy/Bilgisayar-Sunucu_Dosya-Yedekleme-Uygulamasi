@@ -51,7 +51,7 @@ namespace BackupSystem.Server.Services
                                               $"Lütfen acilen makinenin ağ bağlantısını ve Agent servisini kontrol edin.";
 
                         // Yeni e-posta servisini çağırıyoruz (Konu ve Mesaj olarak)
-                        await notifier.SendEmailNotificationAsync($"⚠️ Sistem Uyarısı: {machine.Name} Çevrimdışı!", alertMessage);
+                        await notifier.SendEmailAlertAsync($"⚠️ Sistem Uyarısı: {machine.Name} Çevrimdışı!", alertMessage);
                     }
                     foreach (var backup in oldBackups)
                     {

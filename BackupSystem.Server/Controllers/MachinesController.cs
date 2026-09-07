@@ -21,7 +21,7 @@ namespace BackupSystem.Server.Controllers
             _context = context;
             _userManager = userManager;
         }
-        public async Task<IActionResult> Index(string searchName, string osFilter, string statusFilter)
+        public async Task<IActionResult> Index(string searchName, string searchUser, string osFilter, string statusFilter)
         {
             var user = await _userManager.GetUserAsync(User);
             bool isAdmin = await _userManager.IsInRoleAsync(user, "Admin");
@@ -30,11 +30,8 @@ namespace BackupSystem.Server.Controllers
 
             if (!isAdmin) query = query.Where(m => m.UserId == user.Id);
 
-            if (!string.IsNullOrEmpty(searchName)) 
-                query = query.Where(m => m.Name.Contains(searchName));
-
-            if (!string.IsNullOrEmpty(osFilter)) 
-                query = query.Where(m => m.OSType == osFilter);
+            if (!string.IsNullOrEmpty(searchName)) query = query.Where(m => m.Name.Contains(searchName));
+            if (!string.IsNullOrEmpty(osFilter)) query = query.Where(m => m.OSType == osFilter);
 
             if (!string.IsNullOrEmpty(statusFilter))
             {
@@ -43,44 +40,49 @@ namespace BackupSystem.Server.Controllers
                 else if (statusFilter == "offline") query = query.Where(m => !m.IsActive || m.LastHeartbeat < offlineLimit);
             }
 
-            ViewBag.SearchName = searchName;
-            ViewBag.OsFilter = osFilter;
-            ViewBag.StatusFilter = statusFilter;
-
-            var machines = await query.ToListAsync();
-
-            // SUNUCUNUN (KENDİ BİLGİSAYARININ) BOŞ ALANINI HESAPLA
-            string? driveLetter = Path.GetPathRoot(Directory.GetCurrentDirectory());
-            DriveInfo drive = new DriveInfo(driveLetter);
-            double freeSpaceGB = drive.IsReady ? Math.Round(drive.AvailableFreeSpace / (1024.0 * 1024 * 1024), 1) : 500;
-            ViewBag.FreeSpaceGB = freeSpaceGB; // Arayüze gönder
-
-            // KULLANILAN ALANLARI YEDEKLERE GÖRE DİNAMİK DOLDUR
-            foreach (var m in machines)
-            {
-                if (m.Backups != null && m.Backups.Any())
-                {
-                    // Yedek boyutları MB cinsinden olduğu için 1024'e bölüp GB'a çeviriyoruz
-                    double totalMB = m.Backups.Sum(b => b.FileSize);
-                    m.UsedStorageGB = Math.Round(totalMB / 1024.0, 2);
-                }
-                else
-                {
-                    m.UsedStorageGB = 0;
-                }
-            }
-
-            // Hesaplanan değerleri veritabanına da kaydet ki güncel kalsın
-            await _context.SaveChangesAsync();
-
+            // 1. KULLANICI LİSTESİ SÖZLÜĞÜNÜ SORGUDAN ÖNCE OLUŞTUR
             var users = _userManager.Users.ToList();
             var userDict = new Dictionary<string, (string Username, string Role)>();
+
             foreach (var u in users)
             {
                 var roles = await _userManager.GetRolesAsync(u);
                 var role = roles.FirstOrDefault() ?? "Kullanıcı";
                 userDict[u.Id] = (u.UserName, role);
             }
+
+            // 2. KULLANICI FİLTRESİNİ SORGUDAN ÖNCE UYGULA
+            if (!string.IsNullOrEmpty(searchUser))
+            {
+                var matchingUserIds = userDict
+                    .Where(kvp => kvp.Value.Username.Contains(searchUser, StringComparison.OrdinalIgnoreCase))
+                    .Select(kvp => kvp.Key).ToList();
+                query = query.Where(m => m.UserId != null && matchingUserIds.Contains(m.UserId));
+            }
+
+            // 3. VERİTABANINA GİDİP SORGULAMAYI EN SON YAP! (Hata buradaydı)
+            var machines = await query.ToListAsync();
+
+            // --- DEPOLAMA HESAPLAMA KISMI AYNI KALIYOR ---
+            string? driveLetter = Path.GetPathRoot(Directory.GetCurrentDirectory());
+            DriveInfo drive = new DriveInfo(driveLetter);
+            ViewBag.FreeSpaceGB = drive.IsReady ? Math.Round(drive.AvailableFreeSpace / (1024.0 * 1024 * 1024), 1) : 500;
+
+            foreach (var m in machines)
+            {
+                if (m.Backups != null && m.Backups.Any())
+                {
+                    double totalMB = m.Backups.Sum(b => b.FileSize);
+                    m.UsedStorageGB = Math.Round(totalMB / 1024.0, 2);
+                }
+                else m.UsedStorageGB = 0;
+            }
+            await _context.SaveChangesAsync();
+
+            ViewBag.SearchUser = searchUser;
+            ViewBag.SearchName = searchName;
+            ViewBag.OsFilter = osFilter;
+            ViewBag.StatusFilter = statusFilter;
             ViewBag.UserDict = userDict;
 
             return View(machines);
@@ -103,6 +105,7 @@ namespace BackupSystem.Server.Controllers
                 machine.UserId = currentUser?.Id;
 
                 _context.Machines.Add(machine);
+                machine.LastHeartbeat = DateTime.Now;
                 _context.SaveChanges();
 
                 // Başarıyla eklendikten sonra listeleme (Index) sayfasına yönlendiriyoruz

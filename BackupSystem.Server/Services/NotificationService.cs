@@ -1,51 +1,73 @@
 ﻿using System;
 using System.Net;
+using System.Net.Http;
 using System.Net.Mail;
+using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace BackupSystem.Server.Services
 {
     public class NotificationService
     {
+        private readonly HttpClient _httpClient;
 
-        private const string SmtpHost = "smtp.gmail.com";
-        private const int SmtpPort = 587;
-        private const string SenderEmail = "omergrsoy52@gmail.com";
-        private const string SenderPassword = "tmscqsqnvntwoigo";
-        private const string ReceiverEmail = "omergursoyy0@gmail.com";
-        public async Task SendEmailNotificationAsync(string subject, string htmlMessage)
+        // Bu değerler Hata Merkezi -> Ayarlar sekmesinden POST ile güncellenebilir.
+        public static string SmtpServer = "smtp.gmail.com";
+        public static int SmtpPort = 587;
+        public static string SmtpUser = "seninmailin@gmail.com";
+        public static string SmtpPass = "uygulama_sifresi_buraya";
+        public static string AdminEmail = "admin@sirket.com";
+        public static int ErrorThreshold = 3; // 3 hatadan sonra mail at
+
+        private const string BotToken = "YOUR_TELEGRAM_BOT_TOKEN";
+        private const string ChatId = "YOUR_TELEGRAM_CHAT_ID";
+
+        public NotificationService()
+        {
+            _httpClient = new HttpClient();
+        }
+
+        // TELEGRAM BİLDİRİMİ
+        public async Task SendTelegramNotificationAsync(string message)
         {
             try
             {
-                // Ayarlar varsayılan bırakıldıysa konsolda simüle et (Hata vermesin)
-                if (SenderEmail == "omergrsoy52@gmail.com")
-                {
-                    Console.WriteLine($"📧 [E-POSTA SİMÜLASYONU] | Konu: {subject} | Mesaj: {htmlMessage.Replace("<br>", " ")}");
-                    return;
-                }
-
-                using var client = new SmtpClient(SmtpHost, SmtpPort)
-                {
-                    Credentials = new NetworkCredential(SenderEmail, SenderPassword),
-                    EnableSsl = true
-                };
-
-                var mailMessage = new MailMessage
-                {
-                    From = new MailAddress(SenderEmail, "Yedekleme Sistemi Otomasyonu"),
-                    Subject = subject,
-                    Body = htmlMessage,
-                    IsBodyHtml = true // HTML formatında gönderiyoruz
-                };
-
-                mailMessage.To.Add(ReceiverEmail);
-
-                await client.SendMailAsync(mailMessage);
+                if (BotToken == "YOUR_TELEGRAM_BOT_TOKEN") return;
+                var url = $"https://api.telegram.org/bot{BotToken}/sendMessage";
+                var payload = new { chat_id = ChatId, text = message, parse_mode = "HTML" };
+                var json = JsonSerializer.Serialize(payload);
+                var content = new StringContent(json, Encoding.UTF8, "application/json");
+                await _httpClient.PostAsync(url, content);
             }
-            catch (Exception ex)
+            catch (Exception ex) { Console.WriteLine($"Telegram hatası: {ex.Message}"); }
+        }
+
+        // E-POSTA (SMTP) BİLDİRİMİ (Gerçekten Çalışan Kod)
+        public async Task SendEmailAlertAsync(string subject, string body)
+        {
+            try
             {
-                Console.WriteLine($"E-Posta gönderilirken hata oluştu: {ex.Message}");
+                if (SmtpUser == "seninmailin@gmail.com") return; // Ayarlanmadıysa çık
+
+                using (var client = new SmtpClient(SmtpServer, SmtpPort))
+                {
+                    client.Credentials = new NetworkCredential(SmtpUser, SmtpPass);
+                    client.EnableSsl = true;
+
+                    var mailMessage = new MailMessage
+                    {
+                        From = new MailAddress(SmtpUser, "Yedekleme Sistemi Alarmı"),
+                        Subject = subject,
+                        Body = body,
+                        IsBodyHtml = true
+                    };
+                    mailMessage.To.Add(AdminEmail);
+
+                    await client.SendMailAsync(mailMessage);
+                }
             }
+            catch (Exception ex) { Console.WriteLine($"E-Posta gönderim hatası: {ex.Message}"); }
         }
     }
 }

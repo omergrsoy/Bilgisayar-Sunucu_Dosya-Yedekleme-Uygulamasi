@@ -12,11 +12,17 @@
     <!-- FİLTRELEME ÇUBUĞU -->
     <div style="background: var(--card-bg); padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--border-color);">
         <form asp-action="Index" method="get" style="display: flex; gap: 15px; align-items: flex-end;">
-            <div style="flex: 2;">
+            <div style="flex: 2; min-width: 150px;">
                 <label class="form-label" style="font-size: 0.85rem;">Makine Adı</label>
                 <input type="text" name="searchName" value="@ViewBag.SearchName" class="form-input" />
             </div>
-            <div style="flex: 1;">
+
+            <div style="flex: 1; min-width: 150px;">
+                <label class="form-label" style="font-size: 0.85rem;">Kullanıcı Adı</label>
+                <input type="text" name="searchUser" value="@ViewBag.SearchUser" class="form-input" placeholder="Sahibine göre ara..." />
+            </div>
+
+            <div style="flex: 1; min-width: 120px;">
                 <label class="form-label" style="font-size: 0.85rem;">İşletim Sistemi</label>
                 <select name="osFilter" class="form-input">
                     <option value="">Tümü</option>
@@ -30,7 +36,7 @@
                     <option value="Android" selected="@(ViewBag.OsFilter == "Android" ? "selected" : null)">Android</option>
                 </select>
             </div>
-            <div style="flex: 1;">
+            <div style="flex: 1; min-width: 120px;">
                 <label class="form-label" style="font-size: 0.85rem;">Durum</label>
                 <select name="statusFilter" class="form-input">
                     <option value="">Tümü</option>
@@ -47,7 +53,7 @@
         <thead>
             <tr>
                 <th>Makine Adı</th>
-                <th>Sahibi</th>
+                <th>Kullanıcı Adı</th>
                 <th>İşletim Sistemi</th>
                 <th>Durum</th>
                 <th>Depolama Alanı</th>
@@ -57,7 +63,7 @@
         <tbody>
             @foreach (var item in Model)
             {
-                // Çevrimiçi/Çevrimdışı <Hesaplaması></Hesaplaması>
+                // Çevrimiçi/Çevrimdışı Hesaplaması
                 var timeSpan = DateTime.Now - item.LastHeartbeat;
                 int hours = (int)timeSpan.TotalHours;
                 int minutes = timeSpan.Minutes;
@@ -70,18 +76,22 @@
                 string ownerUsername = "Bilinmiyor";
                 string ownerRole = "Kullanıcı";
 
-                // ÇÖZÜM: ViewBag içindeki veriyi C#'a gerçek tipiyle (Dictionary olarak) tanıtıyoruz
+                // ViewBag içindeki veriyi C#'a gerçek tipiyle tanıtıyoruz
                 var userDict = ViewBag.UserDict as Dictionary<string, (string Username, string Role)>;
 
                 if (item.UserId != null && userDict != null && userDict.ContainsKey(item.UserId))
                 {
-                    ownerUsername = userDict[item.UserId].Username;
-                    ownerRole = userDict[item.UserId].Role;
+                    ownerUsername = userDict[item.UserId].Item1;
+                    ownerRole = userDict[item.UserId].Item2;
                 }
+
                 <tr>
+                    <!-- 1. SÜTUN: Makine Adı -->
                     <td style="font-weight: bold;">@item.Name</td>
+
+                    <!-- 2. SÜTUN: Sahibi (Extra <tr> etiketi hatası düzeltildi, doğrudan buraya eklendi) -->
                     <td>
-                        <strong>@ownerUsername</strong><br />
+                        <strong>@ownerUsername</strong>
                         @if (ownerRole == "Admin")
                         {
                             <span class="badge-custom" style="background-color: #fd7e14;">👑 Admin</span>
@@ -91,7 +101,11 @@
                             <span class="badge-custom badge-active" style="background-color: #198754;">👤 Kullanıcı</span>
                         }
                     </td>
+
+                    <!-- 3. SÜTUN: İşletim Sistemi -->
                     <td>@item.OSType</td>
+
+                    <!-- 4. SÜTUN: Durum -->
                     <td>
                         @if (isOnline)
                         {
@@ -102,13 +116,16 @@
                             <span class="badge-custom badge-passive">Çevrimdışı (@hours saat @minutes dk)</span>
                         }
                     </td>
+
+                    <!-- 5. SÜTUN: Depolama Alanı -->
                     <td>
                         <div style="font-size: 0.85rem; font-weight:bold;">@item.UsedStorageGB GB / @item.TotalStorageGB GB</div>
                         <div style="width: 100%; background: rgba(255,255,255,0.2); height: 8px; border-radius: 4px; overflow: hidden; margin-top: 4px; border: 1px solid var(--border-color);">
-
                             <div style="width: @(barWidth)%; background-color: @barColor; height: 100%;"></div>
                         </div>
                     </td>
+
+                    <!-- 6. SÜTUN: İşlemler -->
                     <td style="text-align:center;">
                         <div style="display: flex; gap: 5px; justify-content: center;">
                             <button onclick="openModal('modal-detay-@item.Id')" class="btn-custom btn-sm-custom btn-secondary-custom">Detay</button>
@@ -133,53 +150,3 @@
     @await Html.PartialAsync("_BackupModal", item)
     @await Html.PartialAsync("_DetailModal", item)
 }
-
-<style>
-    /* Modalların Genel Yapısı ve Sekme Tasarımları */
-    .custom-modal {
-        display: none;
-        position: fixed;
-        z-index: 999;
-        left: 0;
-        top: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0,0,0,0.6);
-        backdrop-filter: blur(4px);
-    }
-
-    .modal-content {
-        background: var(--card-bg, #fff);
-        margin: 5% auto;
-        padding: 25px;
-        border: 1px solid var(--border-color, #ccc);
-        width: 65%;
-        border-radius: 8px;
-        color: var(--text-color, #333);
-        max-height: 85vh;
-        overflow-y: auto;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    }
-
-    .modal-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px solid var(--border-color, #ccc);
-        padding-bottom: 15px;
-        margin-bottom: 15px;
-    }
-
-    .close-btn {
-        color: #aaa;
-        font-size: 28px;
-        font-weight: bold;
-        background: none;
-        border: none;
-        cursor: pointer;
-    }
-
-        .close-btn:hover {
-            color: #dc3545;
-        }
-</style>

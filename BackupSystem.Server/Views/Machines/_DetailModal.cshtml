@@ -13,7 +13,7 @@
             <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-ayarlar-@Model.Id')">⚙️ Makine Ayarları</button>
         </div>
 
-        <!-- 1. GEÇMİŞ YEDEKLER SEKME İÇERİĞİ -->
+        <!-- 1. GEÇMİŞ YEDEKLER SEKME İÇERİĞİ (Geri Yükle Butonu Temizlendi) -->
         <div id="tab-gecmis-@Model.Id" class="tab-pane active" style="display: block;">
             <table class="machine-table">
                 <thead>
@@ -21,7 +21,6 @@
                         <th>Tarih</th>
                         <th>Tip</th>
                         <th>Boyut</th>
-                        <th style="width: 130px; text-align: center;">İşlemler</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -33,18 +32,12 @@
                                 <td>@backup.BackupDate.ToString("g")</td>
                                 <td><span class="badge-custom badge-active">@backup.BackupType</span></td>
                                 <td style="font-weight: bold;">@backup.FileSize MB</td>
-                                <td style="text-align: center;">
-                                    <form asp-controller="Restore" asp-action="StartRestore" method="post" style="display:inline;">
-                                        <input type="hidden" name="backupId" value="@backup.Id" />
-                                        <button type="submit" class="btn-custom btn-sm-custom btn-warning-custom" onclick="return confirm('Bu yedeği makineye geri yüklemek istediğinize emin misiniz?');">🔄 Geri Yükle</button>
-                                    </form>
-                                </td>
                             </tr>
                         }
                     }
                     else
                     {
-                        <tr><td colspan="4" style="text-align:center;">Kayıtlı yedek yok.</td></tr>
+                        <tr><td colspan="3" style="text-align:center;">Kayıtlı yedek yok.</td></tr>
                     }
                 </tbody>
             </table>

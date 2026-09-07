@@ -1,8 +1,12 @@
 using BackupSystem.Server.Data;
+using BackupSystem.Server.Models;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace BackupSystem.Server.Controllers
 {
@@ -10,57 +14,56 @@ namespace BackupSystem.Server.Controllers
     public class HomeController : Controller
     {
         private readonly AppDbContext _context;
+        private readonly UserManager<IdentityUser> _userManager;
 
-        public HomeController(AppDbContext context)
+        public HomeController(AppDbContext context, UserManager<IdentityUser> userManager)
         {
             _context = context;
+            _userManager = userManager;
         }
 
-        public IActionResult Index()
+        public async Task<IActionResult> Index()
         {
+            var user = await _userManager.GetUserAsync(User);
+            bool isAdmin = await _userManager.IsInRoleAsync(user, "Admin");
 
-            ViewBag.TotalMachines = _context.Machines.Count();
+            var machinesQuery = _context.Machines.Include(m => m.Backups).AsQueryable();
+            if (!isAdmin) machinesQuery = machinesQuery.Where(m => m.UserId == user.Id);
 
-            var offlineLimit = DateTime.Now.AddMinutes(-5);
-            ViewBag.OnlineMachines = _context.Machines.Count(m => m.IsActive && m.LastHeartbeat >= offlineLimit);
+            var machines = await machinesQuery.ToListAsync();
 
-            ViewBag.TotalBackups = _context.Backups.Count();
+            // 1. KART: Toplam, Çevrimiçi ve Çevrimdışı Makine Sayıları
+            ViewBag.TotalMachines = machines.Count;
+            ViewBag.OnlineMachines = machines.Count(m => m.IsActive && (DateTime.Now - m.LastHeartbeat).TotalMinutes <= 5);
+            ViewBag.OfflineMachines = machines.Count - ViewBag.OnlineMachines;
 
-            string? driveLetter = Path.GetPathRoot(Directory.GetCurrentDirectory());
-            DriveInfo drive = new DriveInfo(driveLetter);
+            // 2. LİSTE: En Uzun Çevrimdışı Olan Makineler (Eskiden Yeniye)
+            ViewBag.LongestOffline = machines.Where(m => !m.IsActive || (DateTime.Now - m.LastHeartbeat).TotalMinutes > 5)
+                                             .OrderBy(m => m.LastHeartbeat).Take(5).ToList();
 
-            if (drive.IsReady)
-            {
-                double totalSpaceGB = drive.TotalSize / (1024.0 * 1024 * 1024);
-                double freeSpaceGB = drive.TotalFreeSpace / (1024.0 * 1024 * 1024);
-                double usedSpaceGB = totalSpaceGB - freeSpaceGB;
-                double usedPercentage = (usedSpaceGB / totalSpaceGB) * 100;
+            // 3. KART: Ortalama Hata Oranı
+            var allBackups = machines.SelectMany(m => m.Backups ?? new List<BackupRecord>()).ToList();
+            var totalBackups = allBackups.Count;
+            var totalErrors = allBackups.Sum(b => b.ErrorCount);
+            ViewBag.ErrorRate = totalBackups > 0 ? Math.Round((double)totalErrors / totalBackups * 100, 1) : 0;
+            ViewBag.TotalBackups = totalBackups;
+            ViewBag.TotalErrors = totalErrors;
 
-                ViewBag.TotalSpace = Math.Round(totalSpaceGB, 1);
-                ViewBag.UsedSpace = Math.Round(usedSpaceGB, 1);
-                ViewBag.UsedPercentage = Math.Round(usedPercentage, 1);
-            }
-            else
-            {
-                ViewBag.TotalSpace = 0; ViewBag.UsedSpace = 0; ViewBag.UsedPercentage = 0;
-            }
+            // 4. LİSTE: En Başarısız (En Çok Hata Alan) Makineler
+            ViewBag.MostFailing = machines.OrderByDescending(m => m.Backups?.Sum(b => b.ErrorCount) ?? 0)
+                                          .Where(m => m.Backups?.Sum(b => b.ErrorCount) > 0).Take(5).ToList();
 
-            // --- SON 7 GÜNÜN HATA GRAFİĞİ VERİSİ ---
-            var last7Days = Enumerable.Range(0, 7).Select(i => DateTime.Now.Date.AddDays(-i)).Reverse().ToList();
-            var errorCounts = new List<int>();
-
-            foreach (var day in last7Days)
-            {
-                // O güne ait hataları say
-                int count = _context.SystemLogs.Count(l => l.LogLevel == "Error" && l.LogDate.Date == day);
-                errorCounts.Add(count);
-            }
-
-            ViewBag.ChartLabels = string.Join(",", last7Days.Select(d => $"'{d.ToString("dd MMM")}'"));
-            ViewBag.ChartData = string.Join(",", errorCounts);
+            // 5. GRAFİK VERİSİ: Tarihlere göre Yedek Sayısı ve Boyutu
+            var chartData = allBackups.GroupBy(b => b.BackupDate.Date)
+                                      .OrderBy(g => g.Key).Take(15)
+                                      .Select(g => new { Date = g.Key.ToString("dd MMM"), Count = g.Count(), Size = g.Sum(b => b.FileSize) })
+                                      .ToList();
+            ViewBag.ChartDates = chartData.Select(c => c.Date).ToArray();
+            ViewBag.ChartCounts = chartData.Select(c => c.Count).ToArray();
+            ViewBag.ChartSizes = chartData.Select(c => c.Size).ToArray();
+            ViewBag.TotalBackupSize = Math.Round(allBackups.Sum(b => b.FileSize), 2);
 
             return View();
         }
-
     }
 }

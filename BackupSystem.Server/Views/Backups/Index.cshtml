@@ -1,8 +1,8 @@
 ﻿@model IEnumerable<BackupSystem.Server.Models.BackupRecord>
 @{
     ViewData["Title"] = "Geçmiş Yedekler";
-    // Controller'dan gelen kullanıcı listesi sözlüğünü değişkene alıyoruz
-    var userDict = ViewBag.UserDict as Dictionary<string, (string Username, string Role)>;
+    // ÇÖZÜM: Tuple verisini "Item1" ve "Item2" formatıyla karşılıyoruz
+    var userDict = ViewBag.UserDict as Dictionary<string, (string Item1, string Item2)>;
 }
 
 <div class="machine-container">
@@ -10,7 +10,7 @@
         <h2>📦 Geçmiş Yedekler</h2>
     </div>
 
-    <!-- GELİŞMİŞ FİLTRELEME ÇUBUĞU (Tarih ve Kullanıcı Eklendi) -->
+    <!-- GELİŞMİŞ FİLTRELEME ÇUBUĞU -->
     <div style="background: var(--card-bg); padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--border-color);">
         <form asp-action="Index" method="get" style="display: flex; gap: 15px; align-items: flex-end; flex-wrap: wrap;">
 
@@ -83,11 +83,38 @@
             {
                 @foreach (var item in Model)
                 {
+                    // --- DİNAMİK SÜRE HESAPLAMA (Eski kayıtları da onarır) ---
+                    string displayDuration = "Bilinmiyor";
+                    if (item.CompletedDate.HasValue)
+                    {
+                        var span = item.CompletedDate.Value - item.BackupDate;
+                        int totalSecs = (int)span.TotalSeconds < 1 ? 1 : (int)span.TotalSeconds;
+                        int h = totalSecs / 3600;
+                        int m = (totalSecs % 3600) / 60;
+                        int s = totalSecs % 60;
+                        displayDuration = $"{h:D2} saat {m:D2} dk {s:D2} sn";
+                    }
+                    else if (!string.IsNullOrEmpty(item.Duration))
+                    {
+                        displayDuration = item.Duration;
+                    }
+
                     <tr>
                         <td>@item.BackupDate.ToString("dd.MM.yyyy HH:mm")</td>
-                        <td style="font-weight: bold;">@(item.Machine != null ? item.Machine.Name : "Silinmiş Makine")</td>
+                        <td>
+                            @if (item.Machine != null)
+                            {
+                                <a href="javascript:void(0);" onclick="openModal('modal-detay-@item.MachineId')" style="color: #0d6efd; font-weight: bold; text-decoration: none; font-size: 1.05rem;">
+                                    🖥️ @item.Machine.Name
+                                </a>
+                            }
+                            else
+                            {
+                                <span style="font-weight: bold; color: #6c757d;">Silinmiş Makine</span>
+                            }
+                        </td>
                         <td>@item.BackupType</td>
-                        <td><span style="color: #6c757d;">⏱️ @(string.IsNullOrEmpty(item.Duration) ? "Bilinmiyor" : item.Duration)</span></td>
+                        <td><span style="font-weight: bold; color: #6c757d;">⏱️ @displayDuration</span></td>
                         <td><span style="font-weight: bold;">@item.FileSize MB</span></td>
                         <td>
                             @if (item.Status == "Başarılı" && item.ErrorCount == 0)
@@ -96,12 +123,10 @@
                             }
                             else if (item.ErrorCount > 0)
                             {
-
                                 <span class="badge-custom badge-warning" style="background-color: #fd7e14;">Uyarılar Var</span>
                             }
                             else
                             {
-
                                 <span class="badge-custom badge-passive">@item.Status</span>
                             }
                         </td>
@@ -126,20 +151,30 @@
 <!-- ========================================== -->
 @foreach (var item in Model)
 {
-    <!-- Kullanıcı bilgilerini dictionary'den çekiyoruz -->
+    // --- ÇÖZÜM: Username ve Role hatasını önlemek için Item1 ve Item2 kullanılıyor ---
     string ownerUsername = "Bilinmiyor";
     string ownerRole = "Kullanıcı";
     if (item.Machine != null && item.Machine.UserId != null && userDict != null && userDict.ContainsKey(item.Machine.UserId))
     {
-        ownerUsername = userDict[item.Machine.UserId].Username;
-        ownerRole = userDict[item.Machine.UserId].Role;
+        ownerUsername = userDict[item.Machine.UserId].Item1;
+        ownerRole = userDict[item.Machine.UserId].Item2;
     }
+
+    // Modal İçi Dinamik Süre
+    string modalDuration = "Bilinmiyor";
+    if (item.CompletedDate.HasValue)
+    {
+        var span = item.CompletedDate.Value - item.BackupDate;
+        int totalSecs = (int)span.TotalSeconds < 1 ? 1 : (int)span.TotalSeconds;
+        modalDuration = $"{totalSecs / 3600:D2} saat {(totalSecs % 3600) / 60:D2} dk {totalSecs % 60:D2} sn";
+    }
+    else if (!string.IsNullOrEmpty(item.Duration)) { modalDuration = item.Duration; }
 
     <div id="yedekDetay-@item.Id" class="custom-modal">
         <div class="modal-content" style="width: 700px;">
             <div class="modal-header">
                 <h3>📊 Yedek Detayları - @item.FileName</h3>
-                <button class="close-btn" onclick="closeModal('yedekDetay-@item.Id')">&times;</button>
+                <button class="close-btn" onclick="closeModal('yedekDetay-@item.Id')">×</button>
             </div>
 
             <!-- MAKINELER SAYFASIYLA BİREBİR AYNI TASARLANMIŞ SEKMELER -->
@@ -167,17 +202,38 @@
                                 }
                             </td>
                         </tr>
-                        <tr><td style="font-weight: bold;">Makine Adı / ID</td><td>@(item.Machine?.Name) (ID: @item.MachineId)</td></tr>
+                        <tr>
+                            <td style="font-weight: bold;">Makine Adı / ID</td>
+                            <td>
+                                @if (item.Machine != null)
+                                {
+                                    <a href="javascript:void(0);" onclick="closeModal('yedekDetay-@item.Id'); openModal('modal-detay-@item.MachineId')" style="color: #0d6efd; font-weight: bold; text-decoration: none;">
+                                        @item.Machine.Name
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span>Silinmiş Makine (ID: @item.MachineId)</span>
+                                }
+                            </td>
+                        </tr>
                         <tr><td style="font-weight: bold;">Yedek Adı</td><td>@item.FileName</td></tr>
                         <tr><td style="font-weight: bold;">Başlangıç Tarihi</td><td>@item.BackupDate.ToString("dd.MM.yyyy HH:mm:ss")</td></tr>
                         <tr><td style="font-weight: bold;">Tamamlanma Tarihi</td><td>@(item.CompletedDate?.ToString("dd.MM.yyyy HH:mm:ss") ?? "Bilinmiyor")</td></tr>
-                        <tr><td style="font-weight: bold;">Geçen Süre</td><td>@(string.IsNullOrEmpty(item.Duration) ? "Bilinmiyor" : item.Duration)</td></tr>
+                        <tr><td style="font-weight: bold;">Geçen Süre</td><td style="color: #0d6efd; font-weight: bold;">@modalDuration</td></tr>
                         <tr><td style="font-weight: bold;">Dosya Boyutu</td><td>@item.FileSize MB</td></tr>
                         <tr><td style="font-weight: bold;">İçerikteki Dosya Sayısı</td><td>@(item.FileCount == 0 ? "Hesaplanmadı" : $"{item.FileCount} adet")</td></tr>
                         <tr>
                             <td style="font-weight: bold;">Zamanlanmış Görevleri</td>
                             <td>
-                                <button class="btn-custom btn-sm-custom" style="background-color: #e9ecef; color: #6c757d; border: 1px solid #ced4da; cursor: not-allowed;" disabled title="Filtreleme özelliği eklendikten sonra aktif edilecektir.">Yakında Aktif Edilecek ⏱️</button>
+                                @if (item.Machine != null)
+                                {
+                                    <a href="/Tasks?searchMachine=@item.Machine.Name" class="btn-custom btn-sm-custom btn-primary-custom" style="text-decoration:none;">Görevleri Yönet ⏱️</a>
+                                }
+                                else
+                                {
+                                    <span class="badge-custom badge-passive">Makine Silinmiş</span>
+                                }
                             </td>
                         </tr>
                     </tbody>
@@ -199,7 +255,6 @@
                             }
                             else
                             {
-
                                 <span class="badge-custom badge-passive" style="font-size: 1rem; padding: 10px;">❌ @item.Status</span>
                             }
                         </div>
@@ -213,7 +268,7 @@
                         <div>
                             @if (item.ErrorCount > 0)
                             {
-                                <a href="/ErrorCenter?backupId=@item.Id" class="btn-custom btn-danger-custom" style="text-decoration: none; font-weight: bold;">@item.ErrorCount Hata Bulundu</a>
+                                <a href="/Logs/Errors?searchMachine=@(item.Machine?.Name)" class="btn-custom btn-danger-custom" style="text-decoration: none; font-weight: bold;">@item.ErrorCount Hata Bulundu</a>
                             }
                             else
                             {
@@ -227,9 +282,40 @@
             <!-- 3. LOGLAR SEKMESİ -->
             <div id="tab-log-@item.Id" class="tab-pane" style="display: none;">
                 <div style="background: #1e1e1e; color: #00ff00; padding: 15px; border-radius: 6px; height: 300px; overflow-y: auto; font-family: monospace; font-size: 0.9rem;">
-                    @(string.IsNullOrEmpty(item.Logs) ? "Bu yedekleme işlemine ait log kaydı bulunmamaktadır." : item.Logs)
+                    @{
+                        var sysLogs = ViewBag.SystemLogs as List<BackupSystem.Server.Models.SystemLog>;
+                        var relatedLog = sysLogs?.FirstOrDefault(l =>
+                            l.MachineName == item.Machine?.Name &&
+                            l.LogDate >= item.BackupDate &&
+                            l.LogDate <= (item.CompletedDate ?? item.BackupDate).AddMinutes(2)
+                        );
+                    }
+
+                    @if (relatedLog != null)
+                    {
+                        <span style="color: #0dcaf0;">[@relatedLog.LogDate.ToString("dd.MM.yyyy HH:mm:ss")] - @relatedLog.LogLevel</span><br /><br />
+                        <span style="font-weight: bold; color: #fff;">@relatedLog.Message</span> <br /><br />
+                        <span style="color:#aaa;">Sistem Çıktısı: @relatedLog.Details</span>
+                    }
+                    else if (!string.IsNullOrEmpty(item.Logs))
+                    {
+                        <pre style="margin: 0; white-space: pre-wrap;">@item.Logs</pre>
+                    }
+                    else
+                    {
+                        <p style="color: #dc3545;">Bu yedekleme işlemine ait log kaydı bulunmamaktadır.</p>
+                    }
                 </div>
             </div>
         </div>
     </div>
+}
+
+@{
+    var uniqueMachines = Model.Where(b => b.Machine != null).Select(b => b.Machine).Distinct().ToList();
+    foreach (var mac in uniqueMachines)
+    {
+        @await Html.PartialAsync("~/Views/Machines/_DetailModal.cshtml", mac)
+        @await Html.PartialAsync("~/Views/Machines/_BackupModal.cshtml", mac)
+    }
 }

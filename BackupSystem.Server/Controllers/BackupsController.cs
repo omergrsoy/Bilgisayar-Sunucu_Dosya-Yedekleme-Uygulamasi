@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace BackupSystem.Server.Controllers
 {
@@ -19,22 +21,24 @@ namespace BackupSystem.Server.Controllers
             _userManager = userManager;
         }
 
-        public async Task<IActionResult> Index(string searchMachine, string searchUser, string typeFilter, string statusFilter, DateTime? startDate, DateTime? endDate)
+        // GELİŞMİŞ FİLTRELEME VE ROL KONTROLÜ
+        public async Task<IActionResult> Index(string searchMachine, string typeFilter, string statusFilter)
         {
-            var currentUser = await _userManager.GetUserAsync(User);
-            bool isAdmin = await _userManager.IsInRoleAsync(currentUser, "Admin");
+            var user = await _userManager.GetUserAsync(User);
+            bool isAdmin = await _userManager.IsInRoleAsync(user, "Admin");
 
+            // Tüm yedekleri ve bağlı olduğu makineleri çekiyoruz
             var query = _context.Backups.Include(b => b.Machine).AsQueryable();
 
-            // ROL KONTROLÜ: Admin değilse sadece kendi makinelerinin yedeklerini görsün
+            // Eğer Admin değilse, sadece KENDİ makinelerinin yedeklerini görebilsin
             if (!isAdmin)
             {
-                query = query.Where(b => b.Machine != null && b.Machine.UserId == currentUser.Id);
+                query = query.Where(b => b.Machine.UserId == user.Id);
             }
 
             // FİLTRELEME İŞLEMLERİ
             if (!string.IsNullOrEmpty(searchMachine))
-                query = query.Where(b => b.Machine != null && b.Machine.Name.Contains(searchMachine));
+                query = query.Where(b => b.Machine.Name.Contains(searchMachine));
 
             if (!string.IsNullOrEmpty(typeFilter))
                 query = query.Where(b => b.BackupType == typeFilter);
@@ -42,41 +46,25 @@ namespace BackupSystem.Server.Controllers
             if (!string.IsNullOrEmpty(statusFilter))
                 query = query.Where(b => b.Status == statusFilter);
 
-            if (startDate.HasValue)
-                query = query.Where(b => b.BackupDate >= startDate.Value);
+            // Arayüzdeki (View) inputların değerini korumak için ViewBag'e atıyoruz
+            ViewBag.SearchMachine = searchMachine;
+            ViewBag.TypeFilter = typeFilter;
+            ViewBag.StatusFilter = statusFilter;
 
-            if (endDate.HasValue)
-                query = query.Where(b => b.BackupDate <= endDate.Value);
-
+            // En yeniden eskiye doğru sırala ve gönder
             var backups = await query.OrderByDescending(b => b.BackupDate).ToListAsync();
+            ViewBag.SystemLogs = await _context.SystemLogs
+                                   .Where(l => l.LogLevel == "Success" || l.LogLevel == "Error")
+                                   .ToListAsync();
 
             var users = _userManager.Users.ToList();
-            var userDict = new Dictionary<string, (string Username, string Role)>();
-
+            var userDict = new Dictionary<string, (string Item1, string Item2)>();
             foreach (var u in users)
             {
                 var roles = await _userManager.GetRolesAsync(u);
-                var role = roles.FirstOrDefault() ?? "Kullanıcı";
-                userDict[u.Id] = (u.UserName, role);
+                userDict[u.Id] = (u.UserName, roles.FirstOrDefault() ?? "Kullanıcı");
             }
-
-            // 4. KULLANICI ADINA GÖRE FİLTRELEME
-            if (!string.IsNullOrEmpty(searchUser))
-            {
-                var matchingUserIds = userDict
-                    .Where(kvp => kvp.Value.Username.Contains(searchUser, StringComparison.OrdinalIgnoreCase))
-                    .Select(kvp => kvp.Key).ToList();
-
-                backups = backups.Where(b => b.Machine != null && matchingUserIds.Contains(b.Machine.UserId)).ToList();
-            }
-
-            ViewBag.SearchMachine = searchMachine;
-            ViewBag.SearchUser = searchUser;
-            ViewBag.TypeFilter = typeFilter;
-            ViewBag.StatusFilter = statusFilter;
-            ViewBag.StartDate = startDate?.ToString("yyyy-MM-dd");
-            ViewBag.EndDate = endDate?.ToString("yyyy-MM-dd");
-            ViewBag.UserDict = userDict; // Modal'da basmak için Dictionary'i View'a yolluyoruz
+            ViewBag.UserDict = userDict;
 
             return View(backups);
         }
